@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pendulum Simulation · Physics Playground</title>
+<meta name="description" content="Single, double and wave pendulums with traced trajectories.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%237cc8ff'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#090b10;--bg2:#0d1017;--surface:#12161f;--surface2:#181d28;--line:#232a37;--line2:#2e3646;
+  --text:#e7eaf0;--muted:#939bb0;--faint:#5f687c;
+  --accent:#7cc8ff;--accent-2:#9d8cff;--accent-soft:rgba(124,200,255,.14);
+  --ok:#5ee0a0;--warn:#f5c26b;--danger:#ff7a85;
+  --radius:14px;--radius-sm:9px;
+  --font:"Inter","SF Pro Text","Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --mono:"JetBrains Mono","SF Mono","Cascadia Code",ui-monospace,Menlo,Consolas,monospace;
+  --panel-w:330px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(1200px 600px at 80% -10%,rgba(124,200,255,.06),transparent 60%),radial-gradient(900px 500px at -10% 110%,rgba(157,140,255,.05),transparent 60%),var(--bg);
+  color:var(--text);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
+a{color:inherit}
+button,input,select{font:inherit;color:inherit}
+.app{display:grid;grid-template-rows:60px 1fr;height:100vh;height:100dvh}
+.topbar{display:flex;align-items:center;gap:16px;padding:0 18px;border-bottom:1px solid var(--line);background:rgba(13,16,23,.82);backdrop-filter:blur(10px);min-width:0}
+.back{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--muted);padding:7px 12px 7px 9px;border-radius:999px;border:1px solid var(--line);transition:all .18s ease;white-space:nowrap;font-size:13px}
+.back:hover{color:var(--text);border-color:var(--line2);background:var(--surface)}
+.back svg{width:16px;height:16px}
+.title{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.title h1{font-size:16px;font-weight:600;margin:0;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);padding:3px 9px;border-radius:999px;white-space:nowrap}
+.chip.engine{color:var(--muted);background:var(--surface2)}
+.transport{display:flex;gap:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 14px;border-radius:10px;border:1px solid var(--line2);background:var(--surface);cursor:pointer;transition:background .15s,border-color .15s,opacity .15s,transform .08s;font-size:13px;font-weight:500;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--surface2);border-color:#3a4357}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.38;cursor:default}
+.btn.primary{background:linear-gradient(180deg,#8fd2ff,#62b4f2);border-color:transparent;color:#06121f}
+.btn.primary:hover:not(:disabled){background:linear-gradient(180deg,#a3dbff,#72bdf5)}
+.btn svg{width:14px;height:14px}
+.btn.sm{height:30px;padding:0 11px;font-size:12.5px}
+.btn.block{width:100%}
+.fps{font:12px var(--mono);color:var(--faint);min-width:54px;text-align:right}
+.layout{display:grid;grid-template-columns:1fr var(--panel-w);min-height:0}
+.stage{position:relative;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 0%,#111723 0%,#0a0d13 70%)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.hud{position:absolute;left:14px;top:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none;max-width:calc(100% - 28px)}
+.hud .pill{font:12px var(--mono);color:var(--muted);background:rgba(13,16,23,.72);border:1px solid var(--line);border-radius:999px;padding:4px 10px;backdrop-filter:blur(6px)}
+.hud .pill b{color:var(--text);font-weight:500}
+.paused-badge{position:absolute;right:14px;top:12px;font:600 11px var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--warn);background:rgba(245,194,107,.1);border:1px solid rgba(245,194,107,.28);padding:4px 10px;border-radius:999px;opacity:0;transform:translateY(-4px);transition:all .2s;pointer-events:none}
+.paused .paused-badge{opacity:1;transform:none}
+.toast{position:absolute;left:50%;bottom:22px;transform:translate(-50%,12px);background:rgba(20,24,33,.94);border:1px solid var(--line2);padding:9px 16px;border-radius:12px;font-size:13px;opacity:0;transition:all .25s ease;pointer-events:none;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(9,11,16,.7);backdrop-filter:blur(4px);z-index:5}
+.overlay.show{display:flex}
+.overlay .box{background:var(--surface);border:1px solid var(--line2);border-radius:18px;padding:26px 28px;max-width:380px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.overlay h3{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
+.overlay p{margin:0 0 16px;color:var(--muted)}
+.panel{border-left:1px solid var(--line);background:var(--bg2);overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 14px 15px}
+.card h2{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 12px}
+.desc{margin:0;color:var(--muted);font-size:13.5px}
+.ctl{margin-bottom:13px}
+.ctl:last-child{margin-bottom:0}
+.ctl-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;gap:8px}
+.ctl label,.ctl .lbl{font-size:13px;color:var(--text)}
+.ctl output{font:12px var(--mono);color:var(--accent)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;cursor:pointer;margin:0;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line2) var(--p))}
+input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line2) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#eaf6ff;border:3px solid var(--accent);margin-top:-6px;box-shadow:0 0 0 4px rgba(124,200,255,.12);transition:box-shadow .15s}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#eaf6ff;border:3px solid var(--accent)}
+input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(124,200,255,.18)}
+input[type=range]:focus-visible{outline:none}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(124,200,255,.35)}
+input[type=range]:disabled{opacity:.4;cursor:default}
+.seg{display:flex;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;color:var(--muted);padding:6px 6px;border-radius:7px;cursor:pointer;font-size:12.5px;transition:all .15s;white-space:nowrap}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--surface2);color:var(--text);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 1px 3px rgba(0,0,0,.3)}
+.switch{display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none}
+.switch input{position:absolute;opacity:0;pointer-events:none}
+.switch .track{width:34px;height:20px;border-radius:999px;background:var(--line2);position:relative;transition:background .18s;flex:none}
+.switch .track::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#cfd6e4;transition:transform .18s}
+.switch input:checked+.track{background:var(--accent)}
+.switch input:checked+.track::after{transform:translateX(14px);background:#06121f}
+.switch input:focus-visible+.track{box-shadow:0 0 0 3px rgba(124,200,255,.35)}
+.btn-row{display:flex;gap:6px;flex-wrap:wrap}
+.btn-row .btn{flex:1}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.stat span{display:block;font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat b{display:block;font:500 14px var(--mono);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.stat.wide{grid-column:1/-1}
+.howto{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.howto li{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:13px}
+.howto .keys{flex:none;min-width:92px;display:flex;flex-wrap:wrap;gap:4px}
+kbd{font:11px var(--mono);color:var(--text);background:var(--surface2);border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.note{font-size:12px;color:var(--faint);margin:10px 0 0}
+.sep{height:1px;background:var(--line);margin:12px 0}
+@media (max-width:960px){
+  body{overflow:auto}
+  .app{height:auto;min-height:100vh;grid-template-rows:auto auto}
+  .topbar{flex-wrap:wrap;padding:10px 14px;gap:10px;position:sticky;top:0;z-index:10}
+  .title{order:3;flex-basis:100%}
+  .transport{margin-left:auto}
+  .layout{grid-template-columns:1fr}
+  .stage{height:62vh;min-height:380px}
+  .panel{border-left:0;border-top:1px solid var(--line);overflow:visible;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:start}
+}
+@media (max-width:520px){.transport .btn span{display:none}.fps{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+</style>
+
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="back" href="../index.html" aria-label="Back to dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Dashboard</a>
+    <div class="title"><h1>Pendulum Simulation</h1><span class="chip">Oscillation</span><span class="chip engine">Custom RK4</span></div>
+    <div class="transport">
+      <button class="btn primary" id="btnStart" type="button" title="Start (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg><span>Start</span></button>
+      <button class="btn" id="btnPause" type="button" title="Pause (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg><span>Pause</span></button>
+      <button class="btn" id="btnReset" type="button" title="Reset (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg><span>Reset</span></button>
+    </div>
+    <div class="fps" id="fps">– fps</div>
+  </header>
+  <main class="layout">
+    <section class="stage" id="stage">
+      <canvas id="c" tabindex="0" aria-label="Pendulum Simulation simulation canvas"></canvas>
+      <div class="hud" id="hud"></div>
+      <div class="paused-badge">Paused</div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="overlay" id="overlay"></div>
+    </section>
+    <aside class="panel">
+      <div class="card"><h2>About</h2><p class="desc">The full non-linear equations of motion are integrated with fourth-order Runge–Kutta. The double pendulum is chaotic: a tiny change in the starting angle gives a completely different path. Lengths, masses and gravity are in SI units.</p></div>
+      <div class="card"><h2>Parameters</h2><div id="controls"></div></div>
+      <div class="card"><h2>Live values</h2><div class="stats" id="stats"></div></div>
+      <div class="card"><h2>Controls</h2><ul class="howto">
+          <li><span class="keys"><kbd>Drag bob</kbd></span><span>Set the starting angle</span></li>
+          <li><span class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span><span>Single / Double / Wave mode</span></li>
+          <li><span class="keys"><kbd>T</kbd></span><span>Toggle trajectory trail</span></li>
+          <li><span class="keys"><kbd>Space</kbd></span><span>Start / pause</span></li>
+          <li><span class="keys"><kbd>R</kbd></span><span>Reset to the default angles</span></li>
+        </ul></div>
+    </aside>
+  </main>
+</div>
+<script>
+/* Physics Playground shared runtime (inlined into every game so each file runs on its own). */
+const PG = (() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const listeners = [];
+  const observers = [];
+  let rafId = 0;
+
+  function on(target, type, fn, opts) {
+    target.addEventListener(type, fn, opts);
+    listeners.push([target, type, fn, opts]);
+    return fn;
+  }
+  function cleanup() {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+    for (const [t, ty, fn, o] of listeners) t.removeEventListener(ty, fn, o);
+    listeners.length = 0;
+    for (const o of observers) o.disconnect();
+    observers.length = 0;
+  }
+  window.addEventListener('pagehide', cleanup, { once: true });
+
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const palette = ['#7cc8ff', '#9d8cff', '#5ee0c4', '#f5c26b', '#ff8fa3', '#c4b5fd', '#67e8f9', '#fda47a'];
+  const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+
+  /* ---------- canvas ---------- */
+  function canvas(el, onResize) {
+    const ctx = el.getContext('2d');
+    const state = { ctx, w: 1, h: 1, dpr: 1, el };
+    let pending = false;
+    let ready = false;
+    function resize() {
+      pending = false;
+      const r = el.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.floor(r.width));
+      const h = Math.max(1, Math.floor(r.height));
+      if (w === state.w && h === state.h && dpr === state.dpr && el.width === Math.floor(w * dpr)) return;
+      state.w = w; state.h = h; state.dpr = dpr;
+      el.width = Math.floor(w * dpr);
+      el.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (onResize && ready) onResize(w, h);
+    }
+    const ro = new ResizeObserver(() => {
+      if (!pending) { pending = true; requestAnimationFrame(resize); }
+    });
+    ro.observe(el.parentElement);
+    observers.push(ro);
+    on(window, 'resize', () => { if (!pending) { pending = true; requestAnimationFrame(resize); } });
+    state.w = 0; // force first resize (game state is not initialised yet, so no callback)
+    resize();
+    ready = true;
+    state.resize = resize;
+    return state;
+  }
+
+  /* ---------- pointer ---------- */
+  function pointer(el, h) {
+    const p = { x: 0, y: 0, down: false, button: 0, vx: 0, vy: 0, inside: false, shift: false };
+    let lastT = 0;
+    function pos(e) {
+      const r = el.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+    on(el, 'pointerdown', (e) => {
+      const q = pos(e);
+      p.x = q.x; p.y = q.y; p.vx = p.vy = 0; p.down = true; p.button = e.button; p.shift = e.shiftKey;
+      lastT = performance.now();
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      el.focus({ preventScroll: true });
+      if (h.down) h.down(p, e);
+      e.preventDefault();
+    });
+    on(el, 'pointermove', (e) => {
+      const q = pos(e);
+      const now = performance.now();
+      const dt = Math.max(1, now - lastT) / 1000;
+      const nvx = (q.x - p.x) / dt, nvy = (q.y - p.y) / dt;
+      p.vx = lerp(p.vx, nvx, 0.5); p.vy = lerp(p.vy, nvy, 0.5);
+      lastT = now;
+      p.x = q.x; p.y = q.y; p.inside = true; p.shift = e.shiftKey;
+      if (h.move) h.move(p, e);
+    });
+    const up = (e) => {
+      if (!p.down) return;
+      p.down = false;
+      try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (h.up) h.up(p, e);
+    };
+    on(el, 'pointerup', up);
+    on(el, 'pointercancel', up);
+    on(el, 'pointerleave', () => { p.inside = false; });
+    on(el, 'contextmenu', (e) => e.preventDefault());
+    if (h.wheel) on(el, 'wheel', (e) => { e.preventDefault(); const q = pos(e); h.wheel(e.deltaY, q, e); }, { passive: false });
+    return p;
+  }
+
+  /* ---------- UI builders ---------- */
+  let uid = 0;
+  function fmtNum(v, digits) { return Number(v).toFixed(digits); }
+  function setFill(input) {
+    const p = ((input.value - input.min) / (input.max - input.min)) * 100;
+    input.style.setProperty('--p', p + '%');
+  }
+  function slider(parent, o) {
+    const id = 'ctl' + ++uid;
+    const digits = o.digits != null ? o.digits : (String(o.step).split('.')[1] || '').length;
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<div class="ctl-row"><label for="${id}">${o.label}</label><output for="${id}"></output></div>
+      <input type="range" id="${id}" min="${o.min}" max="${o.max}" step="${o.step}" value="${o.value}">`;
+    parent.appendChild(wrap);
+    const input = wrap.querySelector('input');
+    const out = wrap.querySelector('output');
+    const fmt = o.format || ((v) => fmtNum(v, digits) + (o.unit ? ' ' + o.unit : ''));
+    const api = {
+      el: wrap, input,
+      get value() { return parseFloat(input.value); },
+      set(v, fire) { input.value = v; setFill(input); out.textContent = fmt(parseFloat(input.value)); if (fire && o.onInput) o.onInput(api.value); },
+      disable(d) { input.disabled = !!d; },
+    };
+    on(input, 'input', () => { setFill(input); out.textContent = fmt(api.value); if (o.onInput) o.onInput(api.value); });
+    if (o.onChange) on(input, 'change', () => o.onChange(api.value));
+    api.set(o.value);
+    return api;
+  }
+  function segmented(parent, o) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = (o.label ? `<div class="ctl-row"><span class="lbl">${o.label}</span></div>` : '') + '<div class="seg" role="radiogroup"></div>';
+    const seg = wrap.querySelector('.seg');
+    if (o.label) seg.setAttribute('aria-label', o.label);
+    let value = o.value;
+    const btns = o.options.map((opt) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = opt.label;
+      b.setAttribute('role', 'radio');
+      b.dataset.value = opt.value;
+      on(b, 'click', () => { api.set(opt.value, true); });
+      seg.appendChild(b);
+      return b;
+    });
+    const api = {
+      el: wrap,
+      get value() { return value; },
+      set(v, fire) {
+        value = v;
+        btns.forEach((b) => { const onb = b.dataset.value === String(v); b.classList.toggle('on', onb); b.setAttribute('aria-checked', onb); });
+        if (fire && o.onChange) o.onChange(v);
+      },
+    };
+    api.set(value);
+    parent.appendChild(wrap);
+    return api;
+  }
+  function toggle(parent, o) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<label class="switch"><span>${o.label}</span><input type="checkbox"${o.value ? ' checked' : ''}><span class="track"></span></label>`;
+    const input = wrap.querySelector('input');
+    on(input, 'change', () => o.onChange && o.onChange(input.checked));
+    parent.appendChild(wrap);
+    return { el: wrap, get value() { return input.checked; }, set(v) { input.checked = !!v; } };
+  }
+  function buttons(parent, list) {
+    const row = document.createElement('div');
+    row.className = 'ctl btn-row';
+    const out = list.map((b) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'btn sm' + (b.primary ? ' primary' : '');
+      el.textContent = b.label;
+      if (b.title) el.title = b.title;
+      on(el, 'click', b.onClick);
+      row.appendChild(el);
+      return el;
+    });
+    parent.appendChild(row);
+    return out;
+  }
+  function section(title, parent = $('#controls')) {
+    const h = document.createElement('div');
+    if (title) {
+      h.innerHTML = `<div class="sep"></div><h2 style="font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 10px">${title}</h2>`;
+      if (!parent.children.length) h.firstChild.remove();
+    }
+    parent.appendChild(h);
+    return h;
+  }
+
+  /* ---------- stats ---------- */
+  const statEls = new Map();
+  const statVals = new Map();
+  function stat(key, label, wide) {
+    const grid = $('#stats');
+    const d = document.createElement('div');
+    d.className = 'stat' + (wide ? ' wide' : '');
+    d.innerHTML = `<span>${label}</span><b>–</b>`;
+    grid.appendChild(d);
+    statEls.set(key, d.querySelector('b'));
+  }
+  function setStat(key, v) { statVals.set(key, v); }
+  function flushStats() {
+    for (const [k, v] of statVals) {
+      const el = statEls.get(k);
+      if (el && el.textContent !== String(v)) el.textContent = v;
+    }
+  }
+
+  let toastTimer = 0;
+  function toast(msg, ms = 1800) {
+    const t = $('#toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+  }
+  function overlay(title, text, btnLabel, onClick) {
+    const o = $('#overlay');
+    o.innerHTML = `<div class="box"><h3></h3><p></p>${btnLabel ? '<button class="btn primary" type="button"></button>' : ''}</div>`;
+    o.querySelector('h3').textContent = title;
+    o.querySelector('p').textContent = text;
+    if (btnLabel) {
+      const b = o.querySelector('button');
+      b.textContent = btnLabel;
+      b.addEventListener('click', () => { hideOverlay(); onClick && onClick(); }, { once: true });
+    }
+    o.classList.add('show');
+  }
+  function hideOverlay() { const o = $('#overlay'); o.classList.remove('show'); }
+
+  function requireMatter() {
+    if (window.Matter && window.Matter.Engine) return true;
+    overlay('Physics engine unavailable', 'Matter.js could not be loaded from the CDN. Check your internet connection and reload the page.', 'Reload', () => location.reload());
+    document.querySelectorAll('.transport .btn').forEach((b) => (b.disabled = true));
+    return false;
+  }
+
+  /* ---------- game loop ---------- */
+  function game(g) {
+    const dt = g.dt || 1 / 60;
+    const maxSteps = g.maxSteps || 4;
+    let running = true, acc = 0, last = performance.now();
+    let frames = 0, fpsT = last, statT = 0;
+    const startBtn = $('#btnStart'), pauseBtn = $('#btnPause'), resetBtn = $('#btnReset');
+    const app = $('.app');
+    function sync() {
+      startBtn.disabled = running;
+      pauseBtn.disabled = !running;
+      app.classList.toggle('paused', !running);
+    }
+    const api = {
+      get running() { return running; },
+      start() { running = true; last = performance.now(); acc = 0; sync(); },
+      pause() { running = false; sync(); },
+      toggle() { running ? api.pause() : api.start(); },
+      reset() { acc = 0; g.reset && g.reset(); flushStats(); },
+      dt,
+    };
+    on(startBtn, 'click', api.start);
+    on(pauseBtn, 'click', api.pause);
+    on(resetBtn, 'click', api.reset);
+    on(window, 'keydown', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (g.keys && g.keys[e.code]) { g.keys[e.code](e); e.preventDefault(); return; }
+      if (e.code === 'Space') { api.toggle(); e.preventDefault(); }
+      else if (e.code === 'KeyR') { api.reset(); e.preventDefault(); }
+    });
+    function frame(now) {
+      rafId = requestAnimationFrame(frame);
+      let el = (now - last) / 1000;
+      last = now;
+      if (el > 0.1) el = 0.1;
+      if (running) {
+        acc += el;
+        let n = 0;
+        while (acc >= dt && n < maxSteps) { g.update(dt); acc -= dt; n++; }
+        if (n === maxSteps && acc > dt) acc = 0; // drop time instead of spiralling
+      }
+      g.render(running ? acc / dt : 0);
+      frames++;
+      if (now - fpsT >= 500) {
+        const fps = Math.round((frames * 1000) / (now - fpsT));
+        $('#fps').textContent = fps + ' fps';
+        frames = 0; fpsT = now;
+      }
+      if (now - statT > 120) { statT = now; if (g.stats) g.stats(); flushStats(); }
+    }
+    sync();
+    if (g.init) g.init(api);
+    rafId = requestAnimationFrame(frame);
+    window.__game = api; // exposed for automated testing
+    return api;
+  }
+
+  return { $, on, clamp, lerp, rand, pick, palette, canvas, pointer, slider, segmented, toggle, buttons, section, stat, setStat, toast, overlay, hideOverlay, requireMatter, game, cleanup };
+})();
+
+</script>
+
+<script>
+(() => {
+'use strict';
+const cv = PG.canvas(PG.$('#c'), () => {});
+const ctx = cv.ctx;
+const SUB = 8, TRAIL_MAX = 1500, WAVE_N = 15;
+let mode = 'double', L1 = 1.2, L2 = 1.0, m1 = 2, m2 = 1.5, g = 9.81, damping = 0, a1 = 120, a2 = 150;
+let trailOn = true, trailLen = 700, ghostOn = false, phaseOn = true;
+let s = [0, 0, 0, 0], ghost = [0, 0, 0, 0];
+let wave = [];          // [{L, th, om}]
+let trail = new Float32Array(TRAIL_MAX * 2), tHead = 0, tCount = 0;
+let gTrail = new Float32Array(TRAIL_MAX * 2), gHead = 0, gCount = 0;
+let phase = [], drag = null, simT = 0, lastCross = null, measured = null, E0 = 0;
+
+/* ---------- equations of motion ---------- */
+function derivDouble(st) {
+  const [t1, w1, t2, w2] = st;
+  const d = t1 - t2, den = 2 * m1 + m2 - m2 * Math.cos(2 * d);
+  const a1_ = (-g * (2 * m1 + m2) * Math.sin(t1) - m2 * g * Math.sin(t1 - 2 * t2) - 2 * Math.sin(d) * m2 * (w2 * w2 * L2 + w1 * w1 * L1 * Math.cos(d))) / (L1 * den);
+  const a2_ = (2 * Math.sin(d) * (w1 * w1 * L1 * (m1 + m2) + g * (m1 + m2) * Math.cos(t1) + w2 * w2 * L2 * m2 * Math.cos(d))) / (L2 * den);
+  return [w1, a1_ - damping * w1, w2, a2_ - damping * w2];
+}
+function derivSingle(st, L = L1) { return [st[1], -(g / L) * Math.sin(st[0]) - damping * st[1], 0, 0]; }
+function rk4(st, h, f) {
+  const k1 = f(st);
+  const k2 = f(st.map((v, i) => v + (h / 2) * k1[i]));
+  const k3 = f(st.map((v, i) => v + (h / 2) * k2[i]));
+  const k4 = f(st.map((v, i) => v + h * k3[i]));
+  return st.map((v, i) => v + (h / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+function energy(st = s) {
+  const [t1, w1, t2, w2] = st;
+  if (mode === 'single') return { ke: 0.5 * m1 * (L1 * w1) ** 2, pe: m1 * g * L1 * (1 - Math.cos(t1)) };
+  const v1 = (L1 * w1) ** 2, v2 = v1 + (L2 * w2) ** 2 + 2 * L1 * L2 * w1 * w2 * Math.cos(t1 - t2);
+  const y1 = -L1 * Math.cos(t1), y2 = y1 - L2 * Math.cos(t2);
+  return { ke: 0.5 * m1 * v1 + 0.5 * m2 * v2, pe: m1 * g * (y1 + L1 + L2) + m2 * g * (y2 + L1 + L2) };
+}
+
+/* ---------- setup ---------- */
+function reset() {
+  const r = Math.PI / 180;
+  s = [a1 * r, 0, a2 * r, 0];
+  ghost = [a1 * r + 0.001, 0, a2 * r, 0];
+  if (mode === 'single') s = [a1 * r, 0, 0, 0];
+  wave = [];
+  const Tc = 30, N0 = 20;
+  for (let i = 0; i < WAVE_N; i++) {
+    const T = Tc / (N0 + i), L = g * (T / (2 * Math.PI)) ** 2;
+    wave.push({ L, th: 18 * r, om: 0 });
+  }
+  clearTrails();
+  simT = 0; lastCross = null; measured = null;
+  const e = energy(); E0 = e.ke + e.pe;
+}
+function clearTrails() { tHead = tCount = gHead = gCount = 0; phase = []; }
+
+/* ---------- geometry ---------- */
+function view() {
+  if (mode === 'wave') {
+    const longest = wave.length ? wave[0].L : 1;
+    return { cx: cv.w / 2, cy: Math.max(60, cv.h * 0.14), ppm: (cv.h * 0.66) / longest };
+  }
+  const R = mode === 'single' ? L1 : L1 + L2;
+  return { cx: cv.w / 2, cy: cv.h / 2, ppm: (Math.min(cv.w, cv.h) * 0.44) / R };
+}
+function bobs(st = s) {
+  const v = view();
+  const x1 = v.cx + Math.sin(st[0]) * L1 * v.ppm, y1 = v.cy + Math.cos(st[0]) * L1 * v.ppm;
+  if (mode === 'single') return [[x1, y1]];
+  return [[x1, y1], [x1 + Math.sin(st[2]) * L2 * v.ppm, y1 + Math.cos(st[2]) * L2 * v.ppm]];
+}
+function waveBob(i) {
+  const v = view(), p = wave[i];
+  const span = Math.min(cv.w * 0.7, 900);
+  const pxv = v.cx - span / 2 + (i / (WAVE_N - 1)) * span;
+  const z = Math.sin(p.th) * p.L * v.ppm, yy = Math.cos(p.th) * p.L * v.ppm;
+  return { pivot: [pxv, v.cy], bob: [pxv + z * 0.55, v.cy + yy - z * 0.12], z };
+}
+function massRadius(m) { return 7 + 5 * Math.cbrt(m); }
+
+/* ---------- input ---------- */
+const ptr = PG.pointer(cv.el, {
+  down(p) {
+    if (mode === 'wave') {
+      for (let i = 0; i < WAVE_N; i++) { const b = waveBob(i).bob; if (Math.hypot(p.x - b[0], p.y - b[1]) < 18) { drag = { wave: true }; break; } }
+    } else {
+      const bs = bobs();
+      for (let i = bs.length - 1; i >= 0; i--) {
+        if (Math.hypot(p.x - bs[i][0], p.y - bs[i][1]) < massRadius(i ? m2 : m1) + 10) { drag = { i }; break; }
+      }
+    }
+    if (drag) { cv.el.style.cursor = 'grabbing'; dragTo(p); }
+  },
+  move(p) {
+    if (drag) dragTo(p);
+    else {
+      let over = false;
+      if (mode === 'wave') { for (let i = 0; i < WAVE_N; i++) { const b = waveBob(i).bob; if (Math.hypot(p.x - b[0], p.y - b[1]) < 18) over = true; } }
+      else bobs().forEach((b, i) => { if (Math.hypot(p.x - b[0], p.y - b[1]) < massRadius(i ? m2 : m1) + 10) over = true; });
+      cv.el.style.cursor = over ? 'grab' : 'default';
+    }
+  },
+  up() {
+    if (!drag) return;
+    drag = null; cv.el.style.cursor = 'default';
+    s[1] = 0; s[3] = 0;
+    ghost = [s[0] + 0.001, 0, s[2], 0];
+    a1 = Math.round((s[0] * 180) / Math.PI); a2 = Math.round((s[2] * 180) / Math.PI);
+    a1S.set(PG.clamp(a1, -180, 180)); a2S.set(PG.clamp(a2, -180, 180));
+    clearTrails(); lastCross = null; measured = null;
+    const e = energy(); E0 = e.ke + e.pe;
+  },
+});
+function dragTo(p) {
+  if (drag.wave) {
+    const v = view();
+    for (let i = 0; i < WAVE_N; i++) {
+      const wb = waveBob(i);
+      const z = (p.x - wb.pivot[0]) / 0.55 / (wave[i].L * v.ppm);
+      wave[i].th = Math.asin(PG.clamp(z, -0.8, 0.8)); wave[i].om = 0;
+    }
+    return;
+  }
+  const v = view();
+  if (drag.i === 0) s[0] = Math.atan2(p.x - v.cx, p.y - v.cy);
+  else { const b1 = bobs()[0]; s[2] = Math.atan2(p.x - b1[0], p.y - b1[1]); }
+  s[1] = s[3] = 0;
+}
+
+/* ---------- UI ---------- */
+const C = PG.$('#controls');
+const modeSeg = PG.segmented(C, { label: 'Mode', value: mode,
+  options: [{ value: 'single', label: 'Single' }, { value: 'double', label: 'Double' }, { value: 'wave', label: 'Wave (15)' }],
+  onChange: (v) => { mode = v; syncUI(); reset(); } });
+const L1S = PG.slider(C, { label: 'Length L₁', min: 0.3, max: 3, step: 0.05, value: L1, unit: 'm', digits: 2, onInput: (v) => { L1 = v; clearTrails(); E0 = sumE(); } });
+const L2S = PG.slider(C, { label: 'Length L₂', min: 0.3, max: 3, step: 0.05, value: L2, unit: 'm', digits: 2, onInput: (v) => { L2 = v; clearTrails(); E0 = sumE(); } });
+const m1S = PG.slider(C, { label: 'Mass m₁', min: 0.1, max: 10, step: 0.1, value: m1, unit: 'kg', onInput: (v) => { m1 = v; E0 = sumE(); } });
+const m2S = PG.slider(C, { label: 'Mass m₂', min: 0.1, max: 10, step: 0.1, value: m2, unit: 'kg', onInput: (v) => { m2 = v; E0 = sumE(); } });
+PG.slider(C, { label: 'Gravity', min: 0.5, max: 25, step: 0.01, value: g, unit: 'm/s²', digits: 2, onInput: (v) => { g = v; E0 = sumE(); } });
+PG.slider(C, { label: 'Damping', min: 0, max: 0.5, step: 0.01, value: damping, unit: '1/s', onInput: (v) => (damping = v) });
+const s2 = PG.section('Starting angles (or drag the bobs)');
+const a1S = PG.slider(s2, { label: 'θ₁', min: -180, max: 180, step: 1, value: a1, unit: '°', onInput: (v) => { a1 = v; reset(); } });
+const a2S = PG.slider(s2, { label: 'θ₂', min: -180, max: 180, step: 1, value: a2, unit: '°', onInput: (v) => { a2 = v; reset(); } });
+const s3 = PG.section('Visualisation');
+PG.slider(s3, { label: 'Trail length', min: 50, max: TRAIL_MAX, step: 50, value: trailLen, unit: 'pts', onInput: (v) => (trailLen = v) });
+const trailT = PG.toggle(s3, { label: 'Show trajectory trail', value: trailOn, onChange: (v) => (trailOn = v) });
+PG.toggle(s3, { label: 'Phase portrait (θ vs ω)', value: phaseOn, onChange: (v) => (phaseOn = v) });
+const ghostT = PG.toggle(s3, { label: 'Chaos ghost (θ₁ + 0.001 rad)', value: ghostOn, onChange: (v) => { ghostOn = v; ghost = [s[0] + 0.001, s[1], s[2], s[3]]; gHead = gCount = 0; } });
+function sumE() { const e = energy(); return e.ke + e.pe; }
+function syncUI() {
+  const dbl = mode === 'double', wv = mode === 'wave';
+  L2S.disable(!dbl); m2S.disable(!dbl); a2S.disable(!dbl); ghostT.el.style.display = dbl ? '' : 'none';
+  L1S.disable(wv); m1S.disable(wv); a1S.disable(wv);
+}
+['t1:θ₁', 't2:θ₂', 'w1:ω₁', 'w2:ω₂', 'e:Total energy', 'drift:Energy change', 'tm:Measured period', 'tt:Theory period'].forEach((x) => { const [k, l] = x.split(':'); PG.stat(k, l); });
+
+/* ---------- loop ---------- */
+function pushTrail() {
+  const v = view();
+  if (mode === 'wave') return;
+  const tip = mode === 'single'
+    ? [Math.sin(s[0]) * L1, Math.cos(s[0]) * L1]
+    : [Math.sin(s[0]) * L1 + Math.sin(s[2]) * L2, Math.cos(s[0]) * L1 + Math.cos(s[2]) * L2];
+  trail[tHead * 2] = tip[0]; trail[tHead * 2 + 1] = tip[1]; tHead = (tHead + 1) % TRAIL_MAX; tCount = Math.min(tCount + 1, TRAIL_MAX);
+  if (ghostOn && mode === 'double') {
+    gTrail[gHead * 2] = Math.sin(ghost[0]) * L1 + Math.sin(ghost[2]) * L2; gTrail[gHead * 2 + 1] = Math.cos(ghost[0]) * L1 + Math.cos(ghost[2]) * L2;
+    gHead = (gHead + 1) % TRAIL_MAX; gCount = Math.min(gCount + 1, TRAIL_MAX);
+  }
+  const pt = mode === 'single' ? [s[0], s[1]] : [s[2], s[3]];
+  phase.push(pt); if (phase.length > 600) phase.shift();
+  void v;
+}
+function update(dt) {
+  if (drag) return;
+  const h = dt / SUB;
+  for (let k = 0; k < SUB; k++) {
+    if (mode === 'wave') {
+      for (const p of wave) { const r = rk4([p.th, p.om, 0, 0], h, (st) => derivSingle(st, p.L)); p.th = r[0]; p.om = r[1]; }
+      continue;
+    }
+    const prev = s[0];
+    s = rk4(s, h, mode === 'single' ? derivSingle : derivDouble);
+    if (ghostOn && mode === 'double') ghost = rk4(ghost, h, derivDouble);
+    simT += h;
+    if (mode === 'single' && prev < 0 && s[0] >= 0) {
+      if (lastCross !== null) measured = simT - lastCross;
+      lastCross = simT;
+    }
+  }
+  pushTrail();
+}
+function drawTrailBuf(buf, head, count, color, alphaMax) {
+  const n = Math.min(count, trailLen); if (n < 2) return;
+  const v = view();
+  const chunks = 10, per = Math.ceil(n / chunks);
+  ctx.lineWidth = 1.8; ctx.strokeStyle = color; ctx.lineJoin = 'round';
+  for (let c = 0; c < chunks; c++) {
+    const a = c * per, b = Math.min(n - 1, (c + 1) * per);
+    if (a >= b) break;
+    ctx.globalAlpha = alphaMax * (1 - c / chunks) ** 1.5;
+    ctx.beginPath();
+    for (let k = a; k <= b; k++) {
+      const idx = (head - 1 - k + TRAIL_MAX * 2) % TRAIL_MAX;
+      const X = v.cx + buf[idx * 2] * v.ppm, Y = v.cy + buf[idx * 2 + 1] * v.ppm;
+      k === a ? ctx.moveTo(X, Y) : ctx.lineTo(X, Y);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawBob(x, y, r, color) {
+  const gr = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.3, color); gr.addColorStop(1, '#1b2232');
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+}
+function drawPivot(x, y) {
+  ctx.fillStyle = '#2a3242'; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#9aa6bd'; ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+}
+function render() {
+  ctx.clearRect(0, 0, cv.w, cv.h);
+  const v = view();
+  if (mode === 'wave') { renderWave(v); return; }
+  // reference circle
+  ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(v.cx, v.cy, (mode === 'single' ? L1 : L1 + L2) * v.ppm, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(v.cx, v.cy); ctx.lineTo(v.cx, v.cy + (mode === 'single' ? L1 : L1 + L2) * v.ppm); ctx.setLineDash([3, 6]); ctx.stroke(); ctx.setLineDash([]);
+  if (trailOn) {
+    if (ghostOn && mode === 'double') drawTrailBuf(gTrail, gHead, gCount, '#ff8fa3', 0.55);
+    drawTrailBuf(trail, tHead, tCount, '#7cc8ff', 0.85);
+  }
+  if (ghostOn && mode === 'double') {
+    const gb = bobs(ghost);
+    ctx.globalAlpha = 0.45; ctx.strokeStyle = '#ff8fa3'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(v.cx, v.cy); ctx.lineTo(gb[0][0], gb[0][1]); ctx.lineTo(gb[1][0], gb[1][1]); ctx.stroke();
+    drawBob(gb[1][0], gb[1][1], massRadius(m2) * 0.8, '#ff8fa3'); ctx.globalAlpha = 1;
+  }
+  const bs = bobs();
+  ctx.strokeStyle = '#c9d2e3'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(v.cx, v.cy); bs.forEach((b) => ctx.lineTo(b[0], b[1])); ctx.stroke();
+  drawPivot(v.cx, v.cy);
+  drawBob(bs[0][0], bs[0][1], massRadius(m1), '#9d8cff');
+  if (bs[1]) drawBob(bs[1][0], bs[1][1], massRadius(m2), '#7cc8ff');
+  if (phaseOn) renderPhase();
+}
+function renderWave(v) {
+  const span = Math.min(cv.w * 0.7, 900);
+  ctx.strokeStyle = '#4a5468'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(v.cx - span / 2 - 30, v.cy); ctx.lineTo(v.cx + span / 2 + 30, v.cy); ctx.stroke();
+  const list = wave.map((p, i) => ({ i, ...waveBob(i) })).sort((a, b) => a.z - b.z);
+  for (const it of list) {
+    const k = PG.clamp(0.5 + it.z / 300, 0.3, 1);
+    ctx.strokeStyle = `rgba(201,210,227,${0.35 + 0.4 * k})`; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(it.pivot[0], it.pivot[1]); ctx.lineTo(it.bob[0], it.bob[1]); ctx.stroke();
+    const hue = 200 + (it.i / (WAVE_N - 1)) * 70;
+    drawBob(it.bob[0], it.bob[1], 9 + 4 * k, `hsl(${hue},80%,68%)`);
+  }
+  for (const it of list) drawPivot(it.pivot[0], it.pivot[1]);
+}
+function renderPhase() {
+  const W = 170, H = 120, x0 = 14, y0 = cv.h - H - 14;
+  ctx.fillStyle = 'rgba(13,16,23,.8)'; ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0, y0, W, H, 10) : ctx.rect(x0, y0, W, H); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#5f687c'; ctx.font = '11px ui-monospace,monospace';
+  ctx.fillText(mode === 'single' ? 'phase: θ vs ω' : 'phase: θ₂ vs ω₂', x0 + 8, y0 + 15);
+  let wm = 1; for (const p of phase) wm = Math.max(wm, Math.abs(p[1]));
+  ctx.strokeStyle = 'rgba(255,255,255,.08)';
+  ctx.beginPath(); ctx.moveTo(x0 + W / 2, y0 + 22); ctx.lineTo(x0 + W / 2, y0 + H - 6); ctx.moveTo(x0 + 6, y0 + H / 2 + 8); ctx.lineTo(x0 + W - 6, y0 + H / 2 + 8); ctx.stroke();
+  ctx.strokeStyle = '#7cc8ff'; ctx.globalAlpha = 0.8; ctx.beginPath();
+  phase.forEach((p, i) => {
+    const a = Math.atan2(Math.sin(p[0]), Math.cos(p[0]));
+    const X = x0 + W / 2 + (a / Math.PI) * (W / 2 - 8), Y = y0 + H / 2 + 8 - (p[1] / wm) * (H / 2 - 18);
+    i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y);
+  });
+  ctx.stroke(); ctx.globalAlpha = 1;
+}
+function agm(a, b) { for (let i = 0; i < 20; i++) { const an = (a + b) / 2; b = Math.sqrt(a * b); a = an; } return a; }
+const deg = (r) => ((Math.atan2(Math.sin(r), Math.cos(r)) * 180) / Math.PI).toFixed(1) + '°';
+function stats() {
+  if (mode === 'wave') {
+    PG.setStat('t1', 'pendulums: ' + WAVE_N); PG.setStat('t2', '–'); PG.setStat('w1', '–'); PG.setStat('w2', '–');
+    PG.setStat('e', '–'); PG.setStat('drift', '–'); PG.setStat('tm', 'cycle 30 s'); PG.setStat('tt', `${(30 / 20).toFixed(2)}–${(30 / 34).toFixed(2)} s`);
+    return;
+  }
+  const e = energy();
+  PG.setStat('t1', deg(s[0])); PG.setStat('w1', s[1].toFixed(2) + ' rad/s');
+  PG.setStat('t2', mode === 'double' ? deg(s[2]) : '–'); PG.setStat('w2', mode === 'double' ? s[3].toFixed(2) + ' rad/s' : '–');
+  PG.setStat('e', (e.ke + e.pe).toFixed(3) + ' J');
+  PG.setStat('drift', E0 > 1e-9 ? (((e.ke + e.pe - E0) / E0) * 100).toFixed(4) + ' %' : '–');
+  if (mode === 'single') {
+    const T0 = 2 * Math.PI * Math.sqrt(L1 / g);
+    const amp = Math.abs(Math.atan2(Math.sin((a1 * Math.PI) / 180), Math.cos((a1 * Math.PI) / 180)));
+    PG.setStat('tm', measured ? measured.toFixed(3) + ' s' : 'measuring…');
+    PG.setStat('tt', amp < Math.PI * 0.999 ? (T0 / agm(1, Math.cos(amp / 2))).toFixed(3) + ' s' : '∞');
+  } else { PG.setStat('tm', 'chaotic'); PG.setStat('tt', '–'); }
+}
+
+syncUI();
+PG.game({
+  update, render, stats, reset,
+  init: reset,
+  keys: {
+    Digit1: () => modeSeg.set('single', true), Digit2: () => modeSeg.set('double', true), Digit3: () => modeSeg.set('wave', true),
+    KeyT: () => { trailOn = !trailOn; trailT.set(trailOn); },
+  },
+});
+window.__sim = { get s() { return s; }, energy, get mode() { return mode; }, get measured() { return measured; }, get wave() { return wave; }, update };
+})();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coupled Oscillators · Physics Playground</title>
+<meta name="description" content="A chain of masses and springs: normal modes, beats and energy sloshing between modes.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%237cc8ff'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#090b10;--bg2:#0d1017;--surface:#12161f;--surface2:#181d28;--line:#232a37;--line2:#2e3646;
+  --text:#e7eaf0;--muted:#939bb0;--faint:#5f687c;
+  --accent:#7cc8ff;--accent-2:#9d8cff;--accent-soft:rgba(124,200,255,.14);
+  --ok:#5ee0a0;--warn:#f5c26b;--danger:#ff7a85;
+  --radius:14px;--radius-sm:9px;
+  --font:"Inter","SF Pro Text","Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --mono:"JetBrains Mono","SF Mono","Cascadia Code",ui-monospace,Menlo,Consolas,monospace;
+  --panel-w:330px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(1200px 600px at 80% -10%,rgba(124,200,255,.06),transparent 60%),radial-gradient(900px 500px at -10% 110%,rgba(157,140,255,.05),transparent 60%),var(--bg);
+  color:var(--text);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
+a{color:inherit}
+button,input,select{font:inherit;color:inherit}
+.app{display:grid;grid-template-rows:60px 1fr;height:100vh;height:100dvh}
+.topbar{display:flex;align-items:center;gap:16px;padding:0 18px;border-bottom:1px solid var(--line);background:rgba(13,16,23,.82);backdrop-filter:blur(10px);min-width:0}
+.back{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--muted);padding:7px 12px 7px 9px;border-radius:999px;border:1px solid var(--line);transition:all .18s ease;white-space:nowrap;font-size:13px}
+.back:hover{color:var(--text);border-color:var(--line2);background:var(--surface)}
+.back svg{width:16px;height:16px}
+.title{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.title h1{font-size:16px;font-weight:600;margin:0;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);padding:3px 9px;border-radius:999px;white-space:nowrap}
+.chip.engine{color:var(--muted);background:var(--surface2)}
+.transport{display:flex;gap:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 14px;border-radius:10px;border:1px solid var(--line2);background:var(--surface);cursor:pointer;transition:background .15s,border-color .15s,opacity .15s,transform .08s;font-size:13px;font-weight:500;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--surface2);border-color:#3a4357}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.38;cursor:default}
+.btn.primary{background:linear-gradient(180deg,#8fd2ff,#62b4f2);border-color:transparent;color:#06121f}
+.btn.primary:hover:not(:disabled){background:linear-gradient(180deg,#a3dbff,#72bdf5)}
+.btn svg{width:14px;height:14px}
+.btn.sm{height:30px;padding:0 11px;font-size:12.5px}
+.btn.block{width:100%}
+.fps{font:12px var(--mono);color:var(--faint);min-width:54px;text-align:right}
+.layout{display:grid;grid-template-columns:1fr var(--panel-w);min-height:0}
+.stage{position:relative;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 0%,#111723 0%,#0a0d13 70%)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.hud{position:absolute;left:14px;top:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none;max-width:calc(100% - 28px)}
+.hud .pill{font:12px var(--mono);color:var(--muted);background:rgba(13,16,23,.72);border:1px solid var(--line);border-radius:999px;padding:4px 10px;backdrop-filter:blur(6px)}
+.hud .pill b{color:var(--text);font-weight:500}
+.paused-badge{position:absolute;right:14px;top:12px;font:600 11px var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--warn);background:rgba(245,194,107,.1);border:1px solid rgba(245,194,107,.28);padding:4px 10px;border-radius:999px;opacity:0;transform:translateY(-4px);transition:all .2s;pointer-events:none}
+.paused .paused-badge{opacity:1;transform:none}
+.toast{position:absolute;left:50%;bottom:22px;transform:translate(-50%,12px);background:rgba(20,24,33,.94);border:1px solid var(--line2);padding:9px 16px;border-radius:12px;font-size:13px;opacity:0;transition:all .25s ease;pointer-events:none;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(9,11,16,.7);backdrop-filter:blur(4px);z-index:5}
+.overlay.show{display:flex}
+.overlay .box{background:var(--surface);border:1px solid var(--line2);border-radius:18px;padding:26px 28px;max-width:380px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.overlay h3{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
+.overlay p{margin:0 0 16px;color:var(--muted)}
+.panel{border-left:1px solid var(--line);background:var(--bg2);overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 14px 15px}
+.card h2{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 12px}
+.desc{margin:0;color:var(--muted);font-size:13.5px}
+.ctl{margin-bottom:13px}
+.ctl:last-child{margin-bottom:0}
+.ctl-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;gap:8px}
+.ctl label,.ctl .lbl{font-size:13px;color:var(--text)}
+.ctl output{font:12px var(--mono);color:var(--accent)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;cursor:pointer;margin:0;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line2) var(--p))}
+input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line2) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#eaf6ff;border:3px solid var(--accent);margin-top:-6px;box-shadow:0 0 0 4px rgba(124,200,255,.12);transition:box-shadow .15s}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#eaf6ff;border:3px solid var(--accent)}
+input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(124,200,255,.18)}
+input[type=range]:focus-visible{outline:none}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(124,200,255,.35)}
+input[type=range]:disabled{opacity:.4;cursor:default}
+.seg{display:flex;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;color:var(--muted);padding:6px 6px;border-radius:7px;cursor:pointer;font-size:12.5px;transition:all .15s;white-space:nowrap}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--surface2);color:var(--text);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 1px 3px rgba(0,0,0,.3)}
+.switch{display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none}
+.switch input{position:absolute;opacity:0;pointer-events:none}
+.switch .track{width:34px;height:20px;border-radius:999px;background:var(--line2);position:relative;transition:background .18s;flex:none}
+.switch .track::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#cfd6e4;transition:transform .18s}
+.switch input:checked+.track{background:var(--accent)}
+.switch input:checked+.track::after{transform:translateX(14px);background:#06121f}
+.switch input:focus-visible+.track{box-shadow:0 0 0 3px rgba(124,200,255,.35)}
+.btn-row{display:flex;gap:6px;flex-wrap:wrap}
+.btn-row .btn{flex:1}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.stat span{display:block;font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat b{display:block;font:500 14px var(--mono);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.stat.wide{grid-column:1/-1}
+.howto{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.howto li{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:13px}
+.howto .keys{flex:none;min-width:92px;display:flex;flex-wrap:wrap;gap:4px}
+kbd{font:11px var(--mono);color:var(--text);background:var(--surface2);border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.note{font-size:12px;color:var(--faint);margin:10px 0 0}
+.sep{height:1px;background:var(--line);margin:12px 0}
+@media (max-width:960px){
+  body{overflow:auto}
+  .app{height:auto;min-height:100vh;grid-template-rows:auto auto}
+  .topbar{flex-wrap:wrap;padding:10px 14px;gap:10px;position:sticky;top:0;z-index:10}
+  .title{order:3;flex-basis:100%}
+  .transport{margin-left:auto}
+  .layout{grid-template-columns:1fr}
+  .stage{height:62vh;min-height:380px}
+  .panel{border-left:0;border-top:1px solid var(--line);overflow:visible;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:start}
+}
+@media (max-width:520px){.transport .btn span{display:none}.fps{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+</style>
+
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="back" href="../index.html" aria-label="Back to dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Dashboard</a>
+    <div class="title"><h1>Coupled Oscillators</h1><span class="chip">Oscillation</span><span class="chip engine">Custom solver</span></div>
+    <div class="transport">
+      <button class="btn primary" id="btnStart" type="button" title="Start (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg><span>Start</span></button>
+      <button class="btn" id="btnPause" type="button" title="Pause (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg><span>Pause</span></button>
+      <button class="btn" id="btnReset" type="button" title="Reset (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg><span>Reset</span></button>
+    </div>
+    <div class="fps" id="fps">– fps</div>
+  </header>
+  <main class="layout">
+    <section class="stage" id="stage">
+      <canvas id="c" tabindex="0" aria-label="Coupled Oscillators simulation canvas"></canvas>
+      <div class="hud" id="hud"></div>
+      <div class="paused-badge">Paused</div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="overlay" id="overlay"></div>
+    </section>
+    <aside class="panel">
+      <div class="card"><h2>About</h2><p class="desc">N identical masses are joined by springs: the end springs (k) tie them to the walls and coupling springs (k<sub>c</sub>) join neighbours. Any motion is a mix of N normal modes. In a normal mode every mass moves at the same frequency ωₙ, the square root of an eigenvalue of the stiffness matrix. The bars show how much energy sits in each mode. With two weakly coupled masses, the energy swaps back and forth between them: that is a beat.</p></div>
+      <div class="card"><h2>Parameters</h2><div id="controls"></div></div>
+      <div class="card"><h2>Live values</h2><div class="stats" id="stats"></div></div>
+      <div class="card"><h2>Controls</h2><ul class="howto">
+<li><span class="keys"><kbd>Drag mass</kbd></span><span>Displace one mass and let go</span></li>
+          <li><span class="keys"><kbd>1</kbd>–<kbd>9</kbd></span><span>Excite normal mode n</span></li>
+          <li><span class="keys"><kbd>B</kbd></span><span>Beats demo (two weakly coupled masses)</span></li>
+          <li><span class="keys"><kbd>P</kbd></span><span>Pluck the first mass</span></li>
+          <li><span class="keys"><kbd>L</kbd></span><span>Toggle transverse / longitudinal view</span></li>
+          <li><span class="keys"><kbd>Space</kbd> <kbd>R</kbd></span><span>Pause / reset to rest</span></li>
+        </ul></div>
+    </aside>
+  </main>
+</div>
+<script>
+/* Physics Playground shared runtime (inlined into every game so each file runs on its own). */
+const PG = (() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const listeners = [];
+  const observers = [];
+  let rafId = 0;
+
+  function on(target, type, fn, opts) {
+    target.addEventListener(type, fn, opts);
+    listeners.push([target, type, fn, opts]);
+    return fn;
+  }
+  function cleanup() {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+    for (const [t, ty, fn, o] of listeners) t.removeEventListener(ty, fn, o);
+    listeners.length = 0;
+    for (const o of observers) o.disconnect();
+    observers.length = 0;
+  }
+  window.addEventListener('pagehide', cleanup, { once: true });
+
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const palette = ['#7cc8ff', '#9d8cff', '#5ee0c4', '#f5c26b', '#ff8fa3', '#c4b5fd', '#67e8f9', '#fda47a'];
+  const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+
+  /* ---------- canvas ---------- */
+  function canvas(el, onResize) {
+    const ctx = el.getContext('2d');
+    const state = { ctx, w: 1, h: 1, dpr: 1, el };
+    let pending = false;
+    let ready = false;
+    function resize() {
+      pending = false;
+      const r = el.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.floor(r.width));
+      const h = Math.max(1, Math.floor(r.height));
+      if (w === state.w && h === state.h && dpr === state.dpr && el.width === Math.floor(w * dpr)) return;
+      state.w = w; state.h = h; state.dpr = dpr;
+      el.width = Math.floor(w * dpr);
+      el.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (onResize && ready) onResize(w, h);
+    }
+    const ro = new ResizeObserver(() => {
+      if (!pending) { pending = true; requestAnimationFrame(resize); }
+    });
+    ro.observe(el.parentElement);
+    observers.push(ro);
+    on(window, 'resize', () => { if (!pending) { pending = true; requestAnimationFrame(resize); } });
+    state.w = 0; // force first resize (game state is not initialised yet, so no callback)
+    resize();
+    ready = true;
+    state.resize = resize;
+    return state;
+  }
+
+  /* ---------- pointer ---------- */
+  function pointer(el, h) {
+    const p = { x: 0, y: 0, down: false, button: 0, vx: 0, vy: 0, inside: false, shift: false };
+    let lastT = 0;
+    function pos(e) {
+      const r = el.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+    on(el, 'pointerdown', (e) => {
+      const q = pos(e);
+      p.x = q.x; p.y = q.y; p.vx = p.vy = 0; p.down = true; p.button = e.button; p.shift = e.shiftKey;
+      lastT = performance.now();
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      el.focus({ preventScroll: true });
+      if (h.down) h.down(p, e);
+      e.preventDefault();
+    });
+    on(el, 'pointermove', (e) => {
+      const q = pos(e);
+      const now = performance.now();
+      const dt = Math.max(1, now - lastT) / 1000;
+      const nvx = (q.x - p.x) / dt, nvy = (q.y - p.y) / dt;
+      p.vx = lerp(p.vx, nvx, 0.5); p.vy = lerp(p.vy, nvy, 0.5);
+      lastT = now;
+      p.x = q.x; p.y = q.y; p.inside = true; p.shift = e.shiftKey;
+      if (h.move) h.move(p, e);
+    });
+    const up = (e) => {
+      if (!p.down) return;
+      p.down = false;
+      try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (h.up) h.up(p, e);
+    };
+    on(el, 'pointerup', up);
+    on(el, 'pointercancel', up);
+    on(el, 'pointerleave', () => { p.inside = false; });
+    on(el, 'contextmenu', (e) => e.preventDefault());
+    if (h.wheel) on(el, 'wheel', (e) => { e.preventDefault(); const q = pos(e); h.wheel(e.deltaY, q, e); }, { passive: false });
+    return p;
+  }
+
+  /* ---------- UI builders ---------- */
+  let uid = 0;
+  function fmtNum(v, digits) { return Number(v).toFixed(digits); }
+  function setFill(input) {
+    const p = ((input.value - input.min) / (input.max - input.min)) * 100;
+    input.style.setProperty('--p', p + '%');
+  }
+  function slider(parent, o) {
+    const id = 'ctl' + ++uid;
+    const digits = o.digits != null ? o.digits : (String(o.step).split('.')[1] || '').length;
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<div class="ctl-row"><label for="${id}">${o.label}</label><output for="${id}"></output></div>
+      <input type="range" id="${id}" min="${o.min}" max="${o.max}" step="${o.step}" value="${o.value}">`;
+    parent.appendChild(wrap);
+    const input = wrap.querySelector('input');
+    const out = wrap.querySelector('output');
+    const fmt = o.format || ((v) => fmtNum(v, digits) + (o.unit ? ' ' + o.unit : ''));
+    const api = {
+      el: wrap, input,
+      get value() { return parseFloat(input.value); },
+      set(v, fire) { input.value = v; setFill(input); out.textContent = fmt(parseFloat(input.value)); if (fire && o.onInput) o.onInput(api.value); },
+      disable(d) { input.disabled = !!d; },
+    };
+    on(input, 'input', () => { setFill(input); out.textContent = fmt(api.value); if (o.onInput) o.onInput(api.value); });
+    if (o.onChange) on(input, 'change', () => o.onChange(api.value));
+    api.set(o.value);
+    return api;
+  }
+  function segmented(parent, o) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = (o.label ? `<div class="ctl-row"><span class="lbl">${o.label}</span></div>` : '') + '<div class="seg" role="radiogroup"></div>';
+    const seg = wrap.querySelector('.seg');
+    if (o.label) seg.setAttribute('aria-label', o.label);
+    let value = o.value;
+    const btns = o.options.map((opt) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = opt.label;
+      b.setAttribute('role', 'radio');
+      b.dataset.value = opt.value;
+      on(b, 'click', () => { api.set(opt.value, true); });
+      seg.appendChild(b);
+      return b;
+    });
+    const api = {
+      el: wrap,
+      get value() { return value; },
+      set(v, fire) {
+        value = v;
+        btns.forEach((b) => { const onb = b.dataset.value === String(v); b.classList.toggle('on', onb); b.setAttribute('aria-checked', onb); });
+        if (fire && o.onChange) o.onChange(v);
+      },
+    };
+    api.set(value);
+    parent.appendChild(wrap);
+    return api;
+  }
+  function toggle(parent, o) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<label class="switch"><span>${o.label}</span><input type="checkbox"${o.value ? ' checked' : ''}><span class="track"></span></label>`;
+    const input = wrap.querySelector('input');
+    on(input, 'change', () => o.onChange && o.onChange(input.checked));
+    parent.appendChild(wrap);
+    return { el: wrap, get value() { return input.checked; }, set(v) { input.checked = !!v; } };
+  }
+  function buttons(parent, list) {
+    const row = document.createElement('div');
+    row.className = 'ctl btn-row';
+    const out = list.map((b) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'btn sm' + (b.primary ? ' primary' : '');
+      el.textContent = b.label;
+      if (b.title) el.title = b.title;
+      on(el, 'click', b.onClick);
+      row.appendChild(el);
+      return el;
+    });
+    parent.appendChild(row);
+    return out;
+  }
+  function section(title, parent = $('#controls')) {
+    const h = document.createElement('div');
+    if (title) {
+      h.innerHTML = `<div class="sep"></div><h2 style="font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 10px">${title}</h2>`;
+      if (!parent.children.length) h.firstChild.remove();
+    }
+    parent.appendChild(h);
+    return h;
+  }
+
+  /* ---------- stats ---------- */
+  const statEls = new Map();
+  const statVals = new Map();
+  function stat(key, label, wide) {
+    const grid = $('#stats');
+    const d = document.createElement('div');
+    d.className = 'stat' + (wide ? ' wide' : '');
+    d.innerHTML = `<span>${label}</span><b>–</b>`;
+    grid.appendChild(d);
+    statEls.set(key, d.querySelector('b'));
+  }
+  function setStat(key, v) { statVals.set(key, v); }
+  function flushStats() {
+    for (const [k, v] of statVals) {
+      const el = statEls.get(k);
+      if (el && el.textContent !== String(v)) el.textContent = v;
+    }
+  }
+
+  let toastTimer = 0;
+  function toast(msg, ms = 1800) {
+    const t = $('#toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+  }
+  function overlay(title, text, btnLabel, onClick) {
+    const o = $('#overlay');
+    o.innerHTML = `<div class="box"><h3></h3><p></p>${btnLabel ? '<button class="btn primary" type="button"></button>' : ''}</div>`;
+    o.querySelector('h3').textContent = title;
+    o.querySelector('p').textContent = text;
+    if (btnLabel) {
+      const b = o.querySelector('button');
+      b.textContent = btnLabel;
+      b.addEventListener('click', () => { hideOverlay(); onClick && onClick(); }, { once: true });
+    }
+    o.classList.add('show');
+  }
+  function hideOverlay() { const o = $('#overlay'); o.classList.remove('show'); }
+
+  function requireMatter() {
+    if (window.Matter && window.Matter.Engine) return true;
+    overlay('Physics engine unavailable', 'Matter.js could not be loaded from the CDN. Check your internet connection and reload the page.', 'Reload', () => location.reload());
+    document.querySelectorAll('.transport .btn').forEach((b) => (b.disabled = true));
+    return false;
+  }
+
+  /* ---------- game loop ---------- */
+  function game(g) {
+    const dt = g.dt || 1 / 60;
+    const maxSteps = g.maxSteps || 4;
+    let running = true, acc = 0, last = performance.now();
+    let frames = 0, fpsT = last, statT = 0;
+    const startBtn = $('#btnStart'), pauseBtn = $('#btnPause'), resetBtn = $('#btnReset');
+    const app = $('.app');
+    function sync() {
+      startBtn.disabled = running;
+      pauseBtn.disabled = !running;
+      app.classList.toggle('paused', !running);
+    }
+    const api = {
+      get running() { return running; },
+      start() { running = true; last = performance.now(); acc = 0; sync(); },
+      pause() { running = false; sync(); },
+      toggle() { running ? api.pause() : api.start(); },
+      reset() { acc = 0; g.reset && g.reset(); flushStats(); },
+      dt,
+    };
+    on(startBtn, 'click', api.start);
+    on(pauseBtn, 'click', api.pause);
+    on(resetBtn, 'click', api.reset);
+    on(window, 'keydown', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (g.keys && g.keys[e.code]) { g.keys[e.code](e); e.preventDefault(); return; }
+      if (e.code === 'Space') { api.toggle(); e.preventDefault(); }
+      else if (e.code === 'KeyR') { api.reset(); e.preventDefault(); }
+    });
+    function frame(now) {
+      rafId = requestAnimationFrame(frame);
+      let el = (now - last) / 1000;
+      last = now;
+      if (el > 0.1) el = 0.1;
+      if (running) {
+        acc += el;
+        let n = 0;
+        while (acc >= dt && n < maxSteps) { g.update(dt); acc -= dt; n++; }
+        if (n === maxSteps && acc > dt) acc = 0; // drop time instead of spiralling
+      }
+      g.render(running ? acc / dt : 0);
+      frames++;
+      if (now - fpsT >= 500) {
+        const fps = Math.round((frames * 1000) / (now - fpsT));
+        $('#fps').textContent = fps + ' fps';
+        frames = 0; fpsT = now;
+      }
+      if (now - statT > 120) { statT = now; if (g.stats) g.stats(); flushStats(); }
+    }
+    sync();
+    if (g.init) g.init(api);
+    rafId = requestAnimationFrame(frame);
+    window.__game = api; // exposed for automated testing
+    return api;
+  }
+
+  return { $, on, clamp, lerp, rand, pick, palette, canvas, pointer, slider, segmented, toggle, buttons, section, stat, setStat, toast, overlay, hideOverlay, requireMatter, game, cleanup };
+})();
+
+</script>
+
+<script>
+(() => {
+'use strict';
+const cv = PG.canvas(PG.$('#c'), () => {});
+const ctx = cv.ctx;
+const HIST = 480;
+let N = 5, k = 20, kc = 20, m = 1, damp = 0, view = 'trans';
+let x = [], v = [], modes = null, drag = null, t = 0, hist = [], api = null;
+
+function stiff() {
+  const K = Array.from({ length: N }, () => new Float64Array(N));
+  for (let i = 0; i < N; i++) {
+    K[i][i] = (i === 0 ? k : kc) + (i === N - 1 ? k : kc);
+    if (i < N - 1) { K[i][i + 1] = -kc; K[i + 1][i] = -kc; }
+  }
+  return K;
+}
+function jacobi(A) {
+  // cyclic Jacobi eigen-decomposition of a small symmetric matrix
+  const n = A.length, a = A.map((r) => Float64Array.from(r)), V = Array.from({ length: n }, (_, i) => { const r = new Float64Array(n); r[i] = 1; return r; });
+  for (let sweep = 0; sweep < 60; sweep++) {
+    let off = 0; for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += a[p][q] ** 2;
+    if (off < 1e-20) break;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      if (Math.abs(a[p][q]) < 1e-300) continue;
+      const th = (a[q][q] - a[p][p]) / (2 * a[p][q]), tt = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(tt * tt + 1), s = tt * c;
+      for (let r = 0; r < n; r++) { const arp = a[r][p], arq = a[r][q]; a[r][p] = c * arp - s * arq; a[r][q] = s * arp + c * arq; }
+      for (let r = 0; r < n; r++) { const apr = a[p][r], aqr = a[q][r]; a[p][r] = c * apr - s * aqr; a[q][r] = s * apr + c * aqr; }
+      for (let r = 0; r < n; r++) { const vrp = V[r][p], vrq = V[r][q]; V[r][p] = c * vrp - s * vrq; V[r][q] = s * vrp + c * vrq; }
+    }
+  }
+  const out = [];
+  for (let i = 0; i < n; i++) { const vec = Float64Array.from({ length: n }, (_, r) => V[r][i]); let s = 0; for (const e of vec) s += e; if (s < 0 || (Math.abs(s) < 1e-9 && vec[0] < 0)) for (let r = 0; r < n; r++) vec[r] = -vec[r]; out.push({ lam: a[i][i], vec }); }
+  return out.sort((p, q) => p.lam - q.lam).map((o) => ({ w: Math.sqrt(Math.max(0, o.lam) / m), vec: o.vec }));
+}
+function rebuild() { modes = jacobi(stiff()); }
+function resize(n) { N = n; x = new Array(N).fill(0); v = new Array(N).fill(0); hist = []; rebuild(); }
+function reset() { x.fill(0); v.fill(0); hist = []; t = 0; }
+function excite(n) {
+  if (n < 1 || n > N) return;
+  const vec = modes[n - 1].vec; let mx = 0; for (const e of vec) mx = Math.max(mx, Math.abs(e));
+  for (let i = 0; i < N; i++) { x[i] = (0.3 * vec[i]) / mx; v[i] = 0; }
+  hist = []; t = 0; if (api && !api.running) api.start();
+  PG.toast(`Mode ${n}: ω = ${modes[n - 1].w.toFixed(2)} rad/s`);
+}
+function pluck() { reset(); x[0] = 0.3; if (api && !api.running) api.start(); }
+function beats() { nS.set(2, true); kS.set(20, true); kcS.set(2, true); pluck(); }
+function acc(i, xs) {
+  const left = i === 0 ? -k * xs[0] : -kc * (xs[i] - xs[i - 1]);
+  const right = i === N - 1 ? -k * xs[i] : -kc * (xs[i] - xs[i + 1]);
+  return (left + right) / m - damp * v[i];
+}
+function update(dt) {
+  const SUB = 16, h = dt / SUB;
+  for (let s = 0; s < SUB; s++) {
+    const a0 = x.map((_, i) => acc(i, x));
+    for (let i = 0; i < N; i++) { if (drag && drag.i === i) continue; v[i] += a0[i] * h * 0.5; x[i] += v[i] * h; }
+    const a1 = x.map((_, i) => acc(i, x));
+    for (let i = 0; i < N; i++) { if (drag && drag.i === i) { v[i] = 0; continue; } v[i] += a1[i] * h * 0.5; }
+    t += h;
+  }
+  hist.push([x[0], x[N - 1]]); if (hist.length > HIST) hist.shift();
+}
+function modeEnergy() {
+  return modes.map((md) => { let q = 0, qd = 0; for (let i = 0; i < N; i++) { q += md.vec[i] * x[i]; qd += md.vec[i] * v[i]; } return 0.5 * m * qd * qd + 0.5 * m * md.w * md.w * q * q; });
+}
+
+/* ---------- layout & input ---------- */
+const lay = () => { const x0 = 50, x1 = cv.w - 50, cy = 70 + (cv.h - 70) * 0.28, gap = (x1 - x0) / (N + 1), amp = Math.min(gap * 0.9, (cv.h - 70) * 0.22) / 0.3; return { x0, x1, cy, gap, amp }; };
+function massPos(G, i) { return view === 'trans' ? [G.x0 + (i + 1) * G.gap, G.cy - x[i] * G.amp] : [G.x0 + (i + 1) * G.gap + x[i] * Math.min(G.amp, G.gap * 1.4), G.cy]; }
+PG.pointer(cv.el, {
+  down(p) { const G = lay(); for (let i = 0; i < N; i++) { const [mx, my] = massPos(G, i); if (Math.hypot(p.x - mx, p.y - my) < 22) { drag = { i }; cv.el.style.cursor = 'grabbing'; break; } } },
+  move(p) {
+    const G = lay();
+    if (drag) { const i = drag.i; x[i] = PG.clamp(view === 'trans' ? (G.cy - p.y) / G.amp : (p.x - (G.x0 + (i + 1) * G.gap)) / Math.min(G.amp, G.gap * 1.4), -0.6, 0.6); v[i] = 0; }
+    else { let over = false; for (let i = 0; i < N; i++) { const [mx, my] = massPos(G, i); if (Math.hypot(p.x - mx, p.y - my) < 22) over = true; } cv.el.style.cursor = over ? 'grab' : 'default'; }
+  },
+  up() { drag = null; cv.el.style.cursor = 'default'; },
+});
+
+/* ---------- UI ---------- */
+const C = PG.$('#controls');
+const nS = PG.slider(C, { label: 'Number of masses N', min: 1, max: 12, step: 1, value: N, onInput: (val) => { resize(val); modeS.input.max = val; if (modeS.value > val) modeS.set(val); } });
+const kS = PG.slider(C, { label: 'Wall springs k', min: 1, max: 60, step: 0.5, value: k, unit: 'N/m', digits: 1, onInput: (val) => { k = val; rebuild(); } });
+const kcS = PG.slider(C, { label: 'Coupling springs k_c', min: 0.2, max: 60, step: 0.2, value: kc, unit: 'N/m', digits: 1, onInput: (val) => { kc = val; rebuild(); } });
+PG.slider(C, { label: 'Mass m', min: 0.2, max: 5, step: 0.1, value: m, unit: 'kg', onInput: (val) => { m = val; rebuild(); } });
+PG.slider(C, { label: 'Damping', min: 0, max: 1, step: 0.01, value: damp, unit: '1/s', digits: 2, onInput: (val) => (damp = val) });
+const s2 = PG.section('Excite');
+const modeS = PG.slider(s2, { label: 'Mode n', min: 1, max: N, step: 1, value: 1 });
+PG.buttons(s2, [{ label: 'Excite mode n', primary: true, onClick: () => excite(modeS.value) }, { label: 'Pluck first', onClick: pluck }]);
+PG.buttons(s2, [{ label: 'Beats demo', onClick: beats }, { label: 'Random', onClick: () => { for (let i = 0; i < N; i++) { x[i] = PG.rand(-0.25, 0.25); v[i] = 0; } hist = []; } }]);
+const viewSeg = PG.segmented(s2, { label: 'View', value: view, options: [{ value: 'trans', label: 'Transverse' }, { value: 'long', label: 'Longitudinal' }], onChange: (val) => (view = val) });
+['w1:Lowest ω₁', 'wN:Highest ω_N', 'E:Total energy', 'dom:Dominant mode', 'beat:Beat period (N=2)', 't:Time'].forEach((s) => { const [kk, l] = s.split(':'); PG.stat(kk, l); });
+
+/* ---------- render ---------- */
+function coil(x1, y1, x2, y2, n, r) {
+  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, px = -uy, py = ux, lead = Math.min(8, L * 0.15);
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 + ux * lead, y1 + uy * lead);
+  for (let i = 1; i <= n * 2; i++) { const f = lead + ((L - 2 * lead) * (i - 0.5)) / (n * 2), s = i % 2 ? r : -r; ctx.lineTo(x1 + ux * f + px * s, y1 + uy * f + py * s); }
+  ctx.lineTo(x2 - ux * lead, y2 - uy * lead); ctx.lineTo(x2, y2); ctx.stroke();
+}
+function render() {
+  ctx.clearRect(0, 0, cv.w, cv.h);
+  const G = lay();
+  ctx.fillStyle = '#1d2533'; ctx.fillRect(G.x0 - 16, G.cy - 60, 12, 120); ctx.fillRect(G.x1 + 4, G.cy - 60, 12, 120);
+  ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.beginPath(); ctx.moveTo(G.x0, G.cy); ctx.lineTo(G.x1, G.cy); ctx.stroke();
+  const pts = [[G.x0 - 4, G.cy]]; for (let i = 0; i < N; i++) pts.push(massPos(G, i)); pts.push([G.x1 + 4, G.cy]);
+  for (let i = 0; i < pts.length - 1; i++) {
+    const wall = i === 0 || i === pts.length - 2;
+    ctx.strokeStyle = wall ? '#9d8cff' : '#7cc8ff'; ctx.lineWidth = 1.8; ctx.lineJoin = 'round';
+    coil(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], 7, 6);
+  }
+  for (let i = 0; i < N; i++) {
+    const [mx, my] = massPos(G, i), r = 9 + 5 * Math.cbrt(m);
+    const g = ctx.createRadialGradient(mx - r * 0.35, my - r * 0.35, 1, mx, my, r); g.addColorStop(0, '#fff'); g.addColorStop(0.35, drag && drag.i === i ? '#f5c26b' : '#5ee0c4'); g.addColorStop(1, '#173a33');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(mx, my, r, 0, 7); ctx.fill();
+  }
+  // mode energy bars
+  const E = modeEnergy(), Et = E.reduce((a, b) => a + b, 0) || 1, by = G.cy + 90, bh = Math.max(60, cv.h * 0.2), bw = Math.min(60, (cv.w - 100) / N - 8);
+  ctx.fillStyle = '#5f687c'; ctx.font = '11px ui-monospace,monospace'; ctx.textAlign = 'left'; ctx.fillText('energy in each normal mode', 50, by - 8);
+  E.forEach((e, i) => {
+    const X = 50 + i * (bw + 8), h = (bh * e) / Et;
+    ctx.fillStyle = '#1d2533'; ctx.fillRect(X, by, bw, bh);
+    ctx.fillStyle = `hsl(${165 + (i * 160) / Math.max(1, N - 1)},70%,62%)`; ctx.fillRect(X, by + bh - h, bw, h);
+    ctx.fillStyle = '#939bb0'; ctx.textAlign = 'center'; ctx.fillText('n' + (i + 1), X + bw / 2, by + bh + 14); ctx.fillStyle = '#5f687c'; ctx.fillText(modes[i].w.toFixed(1), X + bw / 2, by + bh + 27);
+    // tiny mode shape
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.beginPath();
+    modes[i].vec.forEach((c, j) => { const px = X + ((j + 1) * bw) / (N + 1), py = by + 12 - c * 10; j ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.stroke();
+  });
+  // traces of first and last mass
+  const ty = by + bh + 44, th = cv.h - ty - 14;
+  if (th > 50 && hist.length > 1) {
+    ctx.fillStyle = 'rgba(13,16,23,.8)'; ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(40, ty, cv.w - 80, th, 10) : ctx.rect(40, ty, cv.w - 80, th); ctx.fill(); ctx.stroke();
+    let mx = 0.05; for (const [a, b] of hist) mx = Math.max(mx, Math.abs(a), Math.abs(b));
+    for (const [idx, col] of [[0, '#5ee0c4'], [1, '#f5c26b']]) {
+      if (idx === 1 && N === 1) continue;
+      ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath();
+      hist.forEach((hp, i) => { const X = 48 + ((cv.w - 96) * (HIST - hist.length + i)) / (HIST - 1), Y = ty + th / 2 - (hp[idx] / mx) * (th / 2 - 8); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#5f687c'; ctx.textAlign = 'left'; ctx.fillText('x₁ (green) and x_N (gold)', 50, ty + 14);
+  }
+}
+function stats() {
+  const E = modeEnergy(), Et = E.reduce((a, b) => a + b, 0);
+  PG.setStat('w1', modes[0].w.toFixed(3) + ' rad/s'); PG.setStat('wN', modes[N - 1].w.toFixed(3) + ' rad/s');
+  PG.setStat('E', Et.toFixed(4) + ' J');
+  const dom = E.indexOf(Math.max(...E)); PG.setStat('dom', Et > 1e-9 ? `n = ${dom + 1} (${((E[dom] / Et) * 100).toFixed(0)} %)` : '–');
+  PG.setStat('beat', N === 2 ? ((2 * Math.PI) / Math.abs(modes[1].w - modes[0].w)).toFixed(2) + ' s' : '–');
+  PG.setStat('t', t.toFixed(1) + ' s');
+}
+resize(N);
+PG.game({
+  update, render, stats, reset,
+  init: (a) => (api = a),
+  keys: Object.assign({ KeyB: beats, KeyP: pluck, KeyL: () => viewSeg.set(view === 'trans' ? 'long' : 'trans', true) },
+    Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['Digit' + (i + 1), () => excite(i + 1)]))),
+});
+window.__sim = { get x() { return x; }, get modes() { return modes; }, modeEnergy, excite, update, render };
+})();
+</script>
+</body>
+</html>

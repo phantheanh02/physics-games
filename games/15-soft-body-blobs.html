@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soft Body Blobs · Physics Playground</title>
+<meta name="description" content="Squishy pressure-filled blobs that bounce, squeeze and pile up.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%237cc8ff'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#090b10;--bg2:#0d1017;--surface:#12161f;--surface2:#181d28;--line:#232a37;--line2:#2e3646;
+  --text:#e7eaf0;--muted:#939bb0;--faint:#5f687c;
+  --accent:#7cc8ff;--accent-2:#9d8cff;--accent-soft:rgba(124,200,255,.14);
+  --ok:#5ee0a0;--warn:#f5c26b;--danger:#ff7a85;
+  --radius:14px;--radius-sm:9px;
+  --font:"Inter","SF Pro Text","Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --mono:"JetBrains Mono","SF Mono","Cascadia Code",ui-monospace,Menlo,Consolas,monospace;
+  --panel-w:330px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(1200px 600px at 80% -10%,rgba(124,200,255,.06),transparent 60%),radial-gradient(900px 500px at -10% 110%,rgba(157,140,255,.05),transparent 60%),var(--bg);
+  color:var(--text);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
+a{color:inherit}
+button,input,select{font:inherit;color:inherit}
+.app{display:grid;grid-template-rows:60px 1fr;height:100vh;height:100dvh}
+.topbar{display:flex;align-items:center;gap:16px;padding:0 18px;border-bottom:1px solid var(--line);background:rgba(13,16,23,.82);backdrop-filter:blur(10px);min-width:0}
+.back{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--muted);padding:7px 12px 7px 9px;border-radius:999px;border:1px solid var(--line);transition:all .18s ease;white-space:nowrap;font-size:13px}
+.back:hover{color:var(--text);border-color:var(--line2);background:var(--surface)}
+.back svg{width:16px;height:16px}
+.title{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.title h1{font-size:16px;font-weight:600;margin:0;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);padding:3px 9px;border-radius:999px;white-space:nowrap}
+.chip.engine{color:var(--muted);background:var(--surface2)}
+.transport{display:flex;gap:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 14px;border-radius:10px;border:1px solid var(--line2);background:var(--surface);cursor:pointer;transition:background .15s,border-color .15s,opacity .15s,transform .08s;font-size:13px;font-weight:500;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--surface2);border-color:#3a4357}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.38;cursor:default}
+.btn.primary{background:linear-gradient(180deg,#8fd2ff,#62b4f2);border-color:transparent;color:#06121f}
+.btn.primary:hover:not(:disabled){background:linear-gradient(180deg,#a3dbff,#72bdf5)}
+.btn svg{width:14px;height:14px}
+.btn.sm{height:30px;padding:0 11px;font-size:12.5px}
+.btn.block{width:100%}
+.fps{font:12px var(--mono);color:var(--faint);min-width:54px;text-align:right}
+.layout{display:grid;grid-template-columns:1fr var(--panel-w);min-height:0}
+.stage{position:relative;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 0%,#111723 0%,#0a0d13 70%)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.hud{position:absolute;left:14px;top:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none;max-width:calc(100% - 28px)}
+.hud .pill{font:12px var(--mono);color:var(--muted);background:rgba(13,16,23,.72);border:1px solid var(--line);border-radius:999px;padding:4px 10px;backdrop-filter:blur(6px)}
+.hud .pill b{color:var(--text);font-weight:500}
+.paused-badge{position:absolute;right:14px;top:12px;font:600 11px var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--warn);background:rgba(245,194,107,.1);border:1px solid rgba(245,194,107,.28);padding:4px 10px;border-radius:999px;opacity:0;transform:translateY(-4px);transition:all .2s;pointer-events:none}
+.paused .paused-badge{opacity:1;transform:none}
+.toast{position:absolute;left:50%;bottom:22px;transform:translate(-50%,12px);background:rgba(20,24,33,.94);border:1px solid var(--line2);padding:9px 16px;border-radius:12px;font-size:13px;opacity:0;transition:all .25s ease;pointer-events:none;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(9,11,16,.7);backdrop-filter:blur(4px);z-index:5}
+.overlay.show{display:flex}
+.overlay .box{background:var(--surface);border:1px solid var(--line2);border-radius:18px;padding:26px 28px;max-width:380px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.overlay h3{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
+.overlay p{margin:0 0 16px;color:var(--muted)}
+.panel{border-left:1px solid var(--line);background:var(--bg2);overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 14px 15px}
+.card h2{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 12px}
+.desc{margin:0;color:var(--muted);font-size:13.5px}
+.ctl{margin-bottom:13px}
+.ctl:last-child{margin-bottom:0}
+.ctl-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;gap:8px}
+.ctl label,.ctl .lbl{font-size:13px;color:var(--text)}
+.ctl output{font:12px var(--mono);color:var(--accent)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;cursor:pointer;margin:0;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line2) var(--p))}
+input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line2) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#eaf6ff;border:3px solid var(--accent);margin-top:-6px;box-shadow:0 0 0 4px rgba(124,200,255,.12);transition:box-shadow .15s}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#eaf6ff;border:3px solid var(--accent)}
+input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(124,200,255,.18)}
+input[type=range]:focus-visible{outline:none}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(124,200,255,.35)}
+input[type=range]:disabled{opacity:.4;cursor:default}
+.seg{display:flex;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;color:var(--muted);padding:6px 6px;border-radius:7px;cursor:pointer;font-size:12.5px;transition:all .15s;white-space:nowrap}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--surface2);color:var(--text);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 1px 3px rgba(0,0,0,.3)}
+.switch{display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none}
+.switch input{position:absolute;opacity:0;pointer-events:none}
+.switch .track{width:34px;height:20px;border-radius:999px;background:var(--line2);position:relative;transition:background .18s;flex:none}
+.switch .track::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#cfd6e4;transition:transform .18s}
+.switch input:checked+.track{background:var(--accent)}
+.switch input:checked+.track::after{transform:translateX(14px);background:#06121f}
+.switch input:focus-visible+.track{box-shadow:0 0 0 3px rgba(124,200,255,.35)}
+.btn-row{display:flex;gap:6px;flex-wrap:wrap}
+.btn-row .btn{flex:1}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.stat span{display:block;font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat b{display:block;font:500 14px var(--mono);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.stat.wide{grid-column:1/-1}
+.howto{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.howto li{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:13px}
+.howto .keys{flex:none;min-width:92px;display:flex;flex-wrap:wrap;gap:4px}
+kbd{font:11px var(--mono);color:var(--text);background:var(--surface2);border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.note{font-size:12px;color:var(--faint);margin:10px 0 0}
+.sep{height:1px;background:var(--line);margin:12px 0}
+@media (max-width:960px){
+  body{overflow:auto}
+  .app{height:auto;min-height:100vh;grid-template-rows:auto auto}
+  .topbar{flex-wrap:wrap;padding:10px 14px;gap:10px;position:sticky;top:0;z-index:10}
+  .title{order:3;flex-basis:100%}
+  .transport{margin-left:auto}
+  .layout{grid-template-columns:1fr}
+  .stage{height:62vh;min-height:380px}
+  .panel{border-left:0;border-top:1px solid var(--line);overflow:visible;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:start}
+}
+@media (max-width:520px){.transport .btn span{display:none}.fps{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+</style>
+
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="back" href="../index.html" aria-label="Back to dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Dashboard</a>
+    <div class="title"><h1>Soft Body Blobs</h1><span class="chip">Soft Bodies</span><span class="chip engine">Custom mass-spring</span></div>
+    <div class="transport">
+      <button class="btn primary" id="btnStart" type="button" title="Start (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg><span>Start</span></button>
+      <button class="btn" id="btnPause" type="button" title="Pause (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg><span>Pause</span></button>
+      <button class="btn" id="btnReset" type="button" title="Reset (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg><span>Reset</span></button>
+    </div>
+    <div class="fps" id="fps">– fps</div>
+  </header>
+  <main class="layout">
+    <section class="stage" id="stage">
+      <canvas id="c" tabindex="0" aria-label="Soft Body Blobs simulation canvas"></canvas>
+      <div class="hud" id="hud"></div>
+      <div class="paused-badge">Paused</div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="overlay" id="overlay"></div>
+    </section>
+    <aside class="panel">
+      <div class="card"><h2>About</h2><p class="desc">Each blob is a ring of point masses joined by damped springs and filled with gas. The gas pushes out on every edge with pressure P = nRT / A (Boyle's law), so squashing a blob raises its pressure. Blobs push each other apart wherever a point ends up inside another blob.</p></div>
+      <div class="card"><h2>Parameters</h2><div id="controls"></div></div>
+      <div class="card"><h2>Live values</h2><div class="stats" id="stats"></div></div>
+      <div class="card"><h2>Controls</h2><ul class="howto">
+<li><span class="keys"><kbd>Click</kbd></span><span>Spawn a blob in empty space</span></li>
+          <li><span class="keys"><kbd>Drag</kbd></span><span>Grab and fling a blob</span></li>
+          <li><span class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span><span>Pegs / ramps / empty arena</span></li>
+          <li><span class="keys"><kbd>B</kbd></span><span>Drop a blob at the cursor</span></li>
+          <li><span class="keys"><kbd>X</kbd></span><span>Squash: push every blob down</span></li>
+          <li><span class="keys"><kbd>Space</kbd> <kbd>R</kbd></span><span>Pause / reset</span></li>
+        </ul></div>
+    </aside>
+  </main>
+</div>
+<script>
+/* Physics Playground shared runtime (inlined into every game so each file runs on its own). */
+const PG = (() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const listeners = [];
+  const observers = [];
+  let rafId = 0;
+
+  function on(target, type, fn, opts) {
+    target.addEventListener(type, fn, opts);
+    listeners.push([target, type, fn, opts]);
+    return fn;
+  }
+  function cleanup() {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+    for (const [t, ty, fn, o] of listeners) t.removeEventListener(ty, fn, o);
+    listeners.length = 0;
+    for (const o of observers) o.disconnect();
+    observers.length = 0;
+  }
+  window.addEventListener('pagehide', cleanup, { once: true });
+
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const palette = ['#7cc8ff', '#9d8cff', '#5ee0c4', '#f5c26b', '#ff8fa3', '#c4b5fd', '#67e8f9', '#fda47a'];
+  const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+
+  /* ---------- canvas ---------- */
+  function canvas(el, onResize) {
+    const ctx = el.getContext('2d');
+    const state = { ctx, w: 1, h: 1, dpr: 1, el };
+    let pending = false;
+    let ready = false;
+    function resize() {
+      pending = false;
+      const r = el.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.floor(r.width));
+      const h = Math.max(1, Math.floor(r.height));
+      if (w === state.w && h === state.h && dpr === state.dpr && el.width === Math.floor(w * dpr)) return;
+      state.w = w; state.h = h; state.dpr = dpr;
+      el.width = Math.floor(w * dpr);
+      el.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (onResize && ready) onResize(w, h);
+    }
+    const ro = new ResizeObserver(() => {
+      if (!pending) { pending = true; requestAnimationFrame(resize); }
+    });
+    ro.observe(el.parentElement);
+    observers.push(ro);
+    on(window, 'resize', () => { if (!pending) { pending = true; requestAnimationFrame(resize); } });
+    state.w = 0; // force first resize (game state is not initialised yet, so no callback)
+    resize();
+    ready = true;
+    state.resize = resize;
+    return state;
+  }
+
+  /* ---------- pointer ---------- */
+  function pointer(el, h) {
+    const p = { x: 0, y: 0, down: false, button: 0, vx: 0, vy: 0, inside: false, shift: false };
+    let lastT = 0;
+    function pos(e) {
+      const r = el.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+    on(el, 'pointerdown', (e) => {
+      const q = pos(e);
+      p.x = q.x; p.y = q.y; p.vx = p.vy = 0; p.down = true; p.button = e.button; p.shift = e.shiftKey;
+      lastT = performance.now();
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      el.focus({ preventScroll: true });
+      if (h.down) h.down(p, e);
+      e.preventDefault();
+    });
+    on(el, 'pointermove', (e) => {
+      const q = pos(e);
+      const now = performance.now();
+      const dt = Math.max(1, now - lastT) / 1000;
+      const nvx = (q.x - p.x) / dt, nvy = (q.y - p.y) / dt;
+      p.vx = lerp(p.vx, nvx, 0.5); p.vy = lerp(p.vy, nvy, 0.5);
+      lastT = now;
+      p.x = q.x; p.y = q.y; p.inside = true; p.shift = e.shiftKey;
+      if (h.move) h.move(p, e);
+    });
+    const up = (e) => {
+      if (!p.down) return;
+      p.down = false;
+      try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (h.up) h.up(p, e);
+    };
+    on(el, 'pointerup', up);
+    on(el, 'pointercancel', up);
+    on(el, 'pointerleave', () => { p.inside = false; });
+    on(el, 'contextmenu', (e) => e.preventDefault());
+    if (h.wheel) on(el, 'wheel', (e) => { e.preventDefault(); const q = pos(e); h.wheel(e.deltaY, q, e); }, { passive: false });
+    return p;
+  }
+
+  /* ---------- UI builders ---------- */
+  let uid = 0;
+  function fmtNum(v, digits) { return Number(v).toFixed(digits); }
+  function setFill(input) {
+    const p = ((input.value - input.min) / (input.max - input.min)) * 100;
+    input.style.setProperty('--p', p + '%');
+  }
+  function slider(parent, o) {
+    const id = 'ctl' + ++uid;
+    const digits = o.digits != null ? o.digits : (String(o.step).split('.')[1] || '').length;
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<div class="ctl-row"><label for="${id}">${o.label}</label><output for="${id}"></output></div>
+      <input type="range" id="${id}" min="${o.min}" max="${o.max}" step="${o.step}" value="${o.value}">`;
+    parent.appendChild(wrap);
+    const input = wrap.querySelector('input');
+    const out = wrap.querySelector('output');
+    const fmt = o.format || ((v) => fmtNum(v, digits) + (o.unit ? ' ' + o.unit : ''));
+    const api = {
+      el: wrap, input,
+      get value() { return parseFloat(input.value); },
+      set(v, fire) { input.value = v; setFill(input); out.textContent = fmt(parseFloat(input.value)); if (fire && o.onInput) o.onInput(api.value); },
+      disable(d) { input.disabled = !!d; },
+    };
+    on(input, 'input', () => { setFill(input); out.textContent = fmt(api.value); if (o.onInput) o.onInput(api.value); });
+    if (o.onChange) on(input, 'change', () => o.onChange(api.value));
+    api.set(o.value);
+    return api;
+  }
+  function segmented(parent, o) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = (o.label ? `<div class="ctl-row"><span class="lbl">${o.label}</span></div>` : '') + '<div class="seg" role="radiogroup"></div>';
+    const seg = wrap.querySelector('.seg');
+    if (o.label) seg.setAttribute('aria-label', o.label);
+    let value = o.value;
+    const btns = o.options.map((opt) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = opt.label;
+      b.setAttribute('role', 'radio');
+      b.dataset.value = opt.value;
+      on(b, 'click', () => { api.set(opt.value, true); });
+      seg.appendChild(b);
+      return b;
+    });
+    const api = {
+      el: wrap,
+      get value() { return value; },
+      set(v, fire) {
+        value = v;
+        btns.forEach((b) => { const onb = b.dataset.value === String(v); b.classList.toggle('on', onb); b.setAttribute('aria-checked', onb); });
+        if (fire && o.onChange) o.onChange(v);
+      },
+    };
+    api.set(value);
+    parent.appendChild(wrap);
+    return api;
+  }
+  function toggle(parent, o) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<label class="switch"><span>${o.label}</span><input type="checkbox"${o.value ? ' checked' : ''}><span class="track"></span></label>`;
+    const input = wrap.querySelector('input');
+    on(input, 'change', () => o.onChange && o.onChange(input.checked));
+    parent.appendChild(wrap);
+    return { el: wrap, get value() { return input.checked; }, set(v) { input.checked = !!v; } };
+  }
+  function buttons(parent, list) {
+    const row = document.createElement('div');
+    row.className = 'ctl btn-row';
+    const out = list.map((b) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'btn sm' + (b.primary ? ' primary' : '');
+      el.textContent = b.label;
+      if (b.title) el.title = b.title;
+      on(el, 'click', b.onClick);
+      row.appendChild(el);
+      return el;
+    });
+    parent.appendChild(row);
+    return out;
+  }
+  function section(title, parent = $('#controls')) {
+    const h = document.createElement('div');
+    if (title) {
+      h.innerHTML = `<div class="sep"></div><h2 style="font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 10px">${title}</h2>`;
+      if (!parent.children.length) h.firstChild.remove();
+    }
+    parent.appendChild(h);
+    return h;
+  }
+
+  /* ---------- stats ---------- */
+  const statEls = new Map();
+  const statVals = new Map();
+  function stat(key, label, wide) {
+    const grid = $('#stats');
+    const d = document.createElement('div');
+    d.className = 'stat' + (wide ? ' wide' : '');
+    d.innerHTML = `<span>${label}</span><b>–</b>`;
+    grid.appendChild(d);
+    statEls.set(key, d.querySelector('b'));
+  }
+  function setStat(key, v) { statVals.set(key, v); }
+  function flushStats() {
+    for (const [k, v] of statVals) {
+      const el = statEls.get(k);
+      if (el && el.textContent !== String(v)) el.textContent = v;
+    }
+  }
+
+  let toastTimer = 0;
+  function toast(msg, ms = 1800) {
+    const t = $('#toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+  }
+  function overlay(title, text, btnLabel, onClick) {
+    const o = $('#overlay');
+    o.innerHTML = `<div class="box"><h3></h3><p></p>${btnLabel ? '<button class="btn primary" type="button"></button>' : ''}</div>`;
+    o.querySelector('h3').textContent = title;
+    o.querySelector('p').textContent = text;
+    if (btnLabel) {
+      const b = o.querySelector('button');
+      b.textContent = btnLabel;
+      b.addEventListener('click', () => { hideOverlay(); onClick && onClick(); }, { once: true });
+    }
+    o.classList.add('show');
+  }
+  function hideOverlay() { const o = $('#overlay'); o.classList.remove('show'); }
+
+  function requireMatter() {
+    if (window.Matter && window.Matter.Engine) return true;
+    overlay('Physics engine unavailable', 'Matter.js could not be loaded from the CDN. Check your internet connection and reload the page.', 'Reload', () => location.reload());
+    document.querySelectorAll('.transport .btn').forEach((b) => (b.disabled = true));
+    return false;
+  }
+
+  /* ---------- game loop ---------- */
+  function game(g) {
+    const dt = g.dt || 1 / 60;
+    const maxSteps = g.maxSteps || 4;
+    let running = true, acc = 0, last = performance.now();
+    let frames = 0, fpsT = last, statT = 0;
+    const startBtn = $('#btnStart'), pauseBtn = $('#btnPause'), resetBtn = $('#btnReset');
+    const app = $('.app');
+    function sync() {
+      startBtn.disabled = running;
+      pauseBtn.disabled = !running;
+      app.classList.toggle('paused', !running);
+    }
+    const api = {
+      get running() { return running; },
+      start() { running = true; last = performance.now(); acc = 0; sync(); },
+      pause() { running = false; sync(); },
+      toggle() { running ? api.pause() : api.start(); },
+      reset() { acc = 0; g.reset && g.reset(); flushStats(); },
+      dt,
+    };
+    on(startBtn, 'click', api.start);
+    on(pauseBtn, 'click', api.pause);
+    on(resetBtn, 'click', api.reset);
+    on(window, 'keydown', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (g.keys && g.keys[e.code]) { g.keys[e.code](e); e.preventDefault(); return; }
+      if (e.code === 'Space') { api.toggle(); e.preventDefault(); }
+      else if (e.code === 'KeyR') { api.reset(); e.preventDefault(); }
+    });
+    function frame(now) {
+      rafId = requestAnimationFrame(frame);
+      let el = (now - last) / 1000;
+      last = now;
+      if (el > 0.1) el = 0.1;
+      if (running) {
+        acc += el;
+        let n = 0;
+        while (acc >= dt && n < maxSteps) { g.update(dt); acc -= dt; n++; }
+        if (n === maxSteps && acc > dt) acc = 0; // drop time instead of spiralling
+      }
+      g.render(running ? acc / dt : 0);
+      frames++;
+      if (now - fpsT >= 500) {
+        const fps = Math.round((frames * 1000) / (now - fpsT));
+        $('#fps').textContent = fps + ' fps';
+        frames = 0; fpsT = now;
+      }
+      if (now - statT > 120) { statT = now; if (g.stats) g.stats(); flushStats(); }
+    }
+    sync();
+    if (g.init) g.init(api);
+    rafId = requestAnimationFrame(frame);
+    window.__game = api; // exposed for automated testing
+    return api;
+  }
+
+  return { $, on, clamp, lerp, rand, pick, palette, canvas, pointer, slider, segmented, toggle, buttons, section, stat, setStat, toast, overlay, hideOverlay, requireMatter, game, cleanup };
+})();
+
+</script>
+
+<script>
+(() => {
+'use strict';
+const cv = PG.canvas(PG.$('#c'), () => buildArena());
+const ctx = cv.ctx;
+const N = 24, MAXB = 10;
+let layout = 'pegs', pressure = 60, ks = 1200, kd = 6, mass = 1, gravity = 900, friction = 0.4, size = 48, faces = true;
+let blobs = [], obstacles = [], grab = null, ptr = null, api = null, maxP = 0;
+
+function buildArena() {
+  const W = cv.w, H = cv.h;
+  obstacles = [];
+  if (layout === 'pegs') {
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) {
+      const x = W * (0.12 + i * 0.152) + (r % 2 ? W * 0.076 : 0);
+      if (x > W - 40) continue;
+      obstacles.push({ c: true, x, y: H * (0.42 + r * 0.16), r: 14 });
+    }
+  } else if (layout === 'ramps') {
+    obstacles.push({ c: false, x1: W * 0.05, y1: H * 0.3, x2: W * 0.5, y2: H * 0.45 });
+    obstacles.push({ c: false, x1: W * 0.95, y1: H * 0.55, x2: W * 0.42, y2: H * 0.7 });
+    obstacles.push({ c: true, x: W * 0.25, y: H * 0.82, r: 30 });
+  }
+}
+function spawn(x, y, r = size * PG.rand(0.8, 1.2)) {
+  const pts = [];
+  for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2; pts.push({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r, vx: 0, vy: 0, fx: 0, fy: 0 }); }
+  const rest = 2 * r * Math.sin(Math.PI / N);
+  blobs.push({ pts, rest, A0: Math.PI * r * r, r, hue: PG.pick([200, 255, 165, 40, 350, 190]), P: pressure, blink: Math.random() * 5 });
+  if (blobs.length > MAXB) blobs.shift();
+  if (api && !api.running) api.start();
+}
+function reset() {
+  blobs = []; buildArena();
+  for (let i = 0; i < 4; i++) spawn(cv.w * (0.2 + i * 0.2), cv.h * 0.15 + (i % 2) * 40);
+}
+function area(b) { let A = 0; const p = b.pts; for (let i = 0; i < N; i++) { const q = p[i], s = p[(i + 1) % N]; A += q.x * s.y - s.x * q.y; } return A / 2; }
+function centre(b) { let x = 0, y = 0; for (const p of b.pts) { x += p.x; y += p.y; } return { x: x / N, y: y / N }; }
+function inside(b, x, y) {
+  let c = false; const p = b.pts;
+  for (let i = 0, j = N - 1; i < N; j = i++) if ((p[i].y > y) !== (p[j].y > y) && x < ((p[j].x - p[i].x) * (y - p[i].y)) / (p[j].y - p[i].y) + p[i].x) c = !c;
+  return c;
+}
+function bbox(b) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of b.pts) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; } return { x0, y0, x1, y1 }; }
+function step(h) {
+  const mp = mass / N;
+  maxP = 0;
+  for (const b of blobs) {
+    const p = b.pts;
+    for (const q of p) { q.fx = 0; q.fy = gravity * mp; }
+    // ring springs
+    for (let i = 0; i < N; i++) {
+      const a = p[i], c = p[(i + 1) % N], dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy) || 1e-6, nx = dx / d, ny = dy / d;
+      const f = ks * (d - b.rest) + kd * ((c.vx - a.vx) * nx + (c.vy - a.vy) * ny) * mp * 6; // kept well below the explicit-damping stability limit
+      a.fx += f * nx; a.fy += f * ny; c.fx -= f * nx; c.fy -= f * ny;
+    }
+    // gas pressure on each edge (A is positive because points go clockwise on screen)
+    const A = Math.max(area(b), b.A0 * 0.05);
+    b.P = (pressure * b.A0) / A; if (b.P > maxP) maxP = b.P;
+    for (let i = 0; i < N; i++) {
+      const a = p[i], c = p[(i + 1) % N], ex = c.x - a.x, ey = c.y - a.y;
+      const fx = ey * b.P * 0.5, fy = -ex * b.P * 0.5; // outward normal × length
+      a.fx += fx; a.fy += fy; c.fx += fx; c.fy += fy;
+    }
+  }
+  if (grab) { const q = blobs[grab.b] && blobs[grab.b].pts[grab.i]; if (q) { q.fx += (ptr.x - q.x) * 40 * mp * 60 - q.vx * mp * 8; q.fy += (ptr.y - q.y) * 40 * mp * 60 - q.vy * mp * 8; } }
+  for (const b of blobs) for (const q of b.pts) {
+    q.vx += (q.fx / mp) * h; q.vy += (q.fy / mp) * h;
+    q.vx *= 0.9995; q.vy *= 0.9995;
+    q.x += q.vx * h; q.y += q.vy * h;
+    collideStatic(q);
+  }
+  collideBlobs();
+}
+function collideStatic(q) {
+  const W = cv.w, H = cv.h, f = 1 - friction;
+  if (q.y > H - 3) { q.y = H - 3; if (q.vy > 0) q.vy *= -0.2; q.vx *= f; }
+  if (q.y < 3) { q.y = 3; if (q.vy < 0) q.vy = 0; }
+  if (q.x < 3) { q.x = 3; if (q.vx < 0) q.vx *= -0.2; q.vy *= f; }
+  if (q.x > W - 3) { q.x = W - 3; if (q.vx > 0) q.vx *= -0.2; q.vy *= f; }
+  for (const o of obstacles) {
+    let nx, ny, pen;
+    if (o.c) { const dx = q.x - o.x, dy = q.y - o.y, d = Math.hypot(dx, dy); if (d >= o.r + 2 || d < 1e-6) continue; nx = dx / d; ny = dy / d; pen = o.r + 2 - d; }
+    else {
+      const ex = o.x2 - o.x1, ey = o.y2 - o.y1, l2 = ex * ex + ey * ey, t = PG.clamp(((q.x - o.x1) * ex + (q.y - o.y1) * ey) / l2, 0, 1);
+      const dx = q.x - (o.x1 + ex * t), dy = q.y - (o.y1 + ey * t), d = Math.hypot(dx, dy); if (d >= 8 || d < 1e-6) continue; nx = dx / d; ny = dy / d; pen = 8 - d;
+    }
+    q.x += nx * pen; q.y += ny * pen;
+    const vn = q.vx * nx + q.vy * ny; if (vn < 0) { q.vx -= nx * vn * 1.2; q.vy -= ny * vn * 1.2; q.vx *= f; q.vy *= f; }
+  }
+}
+function collideBlobs() {
+  const boxes = blobs.map(bbox);
+  for (let A = 0; A < blobs.length; A++) for (let B = 0; B < blobs.length; B++) {
+    if (A === B) continue;
+    const ba = boxes[A], bb = boxes[B];
+    if (ba.x1 < bb.x0 || bb.x1 < ba.x0 || ba.y1 < bb.y0 || bb.y1 < ba.y0) continue;
+    const other = blobs[B], op = other.pts;
+    for (const q of blobs[A].pts) {
+      if (q.x < bb.x0 || q.x > bb.x1 || q.y < bb.y0 || q.y > bb.y1 || !inside(other, q.x, q.y)) continue;
+      let best = 1e9, bi = 0, bt = 0, bx = 0, by = 0;
+      for (let i = 0; i < N; i++) {
+        const a = op[i], c = op[(i + 1) % N], ex = c.x - a.x, ey = c.y - a.y, l2 = ex * ex + ey * ey || 1;
+        const t = PG.clamp(((q.x - a.x) * ex + (q.y - a.y) * ey) / l2, 0, 1), cx = a.x + ex * t, cy = a.y + ey * t, d = (q.x - cx) ** 2 + (q.y - cy) ** 2;
+        if (d < best) { best = d; bi = i; bt = t; bx = cx; by = cy; }
+      }
+      const a = op[bi], c = op[(bi + 1) % N], dx = bx - q.x, dy = by - q.y;
+      q.x += dx * 0.5; q.y += dy * 0.5;
+      a.x -= dx * 0.5 * (1 - bt); a.y -= dy * 0.5 * (1 - bt); c.x -= dx * 0.5 * bt; c.y -= dy * 0.5 * bt;
+      const d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
+      const ev = { x: a.vx * (1 - bt) + c.vx * bt, y: a.vy * (1 - bt) + c.vy * bt };
+      const rv = (q.vx - ev.x) * nx + (q.vy - ev.y) * ny;
+      if (rv < 0) { const j = rv * 0.5; q.vx -= nx * j; q.vy -= ny * j; a.vx += nx * j * (1 - bt); a.vy += ny * j * (1 - bt); c.vx += nx * j * bt; c.vy += ny * j * bt; }
+    }
+  }
+}
+function update(dt) { const S = 10; for (let i = 0; i < S; i++) step(dt / S); for (const b of blobs) b.blink -= dt; }
+
+ptr = PG.pointer(cv.el, {
+  down(p) {
+    let best = null, bd = 40 * 40;
+    blobs.forEach((b, bi) => b.pts.forEach((q, i) => { const d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2; if (d < bd) { bd = d; best = { b: bi, i }; } }));
+    blobs.forEach((b, bi) => { if (!best && inside(b, p.x, p.y)) { let k = 0, kd2 = 1e9; b.pts.forEach((q, i) => { const d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2; if (d < kd2) { kd2 = d; k = i; } }); best = { b: bi, i: k }; } });
+    if (best) { grab = best; cv.el.style.cursor = 'grabbing'; } else spawn(p.x, p.y);
+  },
+  up() { grab = null; cv.el.style.cursor = 'default'; },
+});
+
+/* ---------- UI ---------- */
+const C = PG.$('#controls');
+const laySeg = PG.segmented(C, { label: 'Arena', value: layout, options: [{ value: 'pegs', label: 'Pegs' }, { value: 'ramps', label: 'Ramps' }, { value: 'empty', label: 'Empty' }], onChange: (v) => { layout = v; buildArena(); } });
+PG.slider(C, { label: 'Gas pressure (nRT/A₀)', min: 5, max: 200, step: 1, value: pressure, onInput: (v) => (pressure = v) });
+PG.slider(C, { label: 'Skin stiffness', min: 150, max: 4000, step: 50, value: ks, onInput: (v) => (ks = v) });
+PG.slider(C, { label: 'Skin damping', min: 0, max: 20, step: 0.5, value: kd, digits: 1, onInput: (v) => (kd = v) });
+PG.slider(C, { label: 'Blob mass', min: 0.2, max: 4, step: 0.1, value: mass, unit: 'kg', onInput: (v) => (mass = v) });
+PG.slider(C, { label: 'Gravity', min: 0, max: 2500, step: 25, value: gravity, unit: 'px/s²', onInput: (v) => (gravity = v) });
+PG.slider(C, { label: 'Surface friction', min: 0, max: 1, step: 0.05, value: friction, digits: 2, onInput: (v) => (friction = v) });
+PG.slider(C, { label: 'New blob size', min: 25, max: 90, step: 1, value: size, unit: 'px', onInput: (v) => (size = v) });
+PG.toggle(C, { label: 'Faces', value: faces, onChange: (v) => (faces = v) });
+PG.buttons(C, [{ label: 'Add blob', primary: true, onClick: () => spawn(PG.rand(cv.w * 0.2, cv.w * 0.8), 80) }, { label: 'Squash', onClick: squash }, { label: 'Clear', onClick: () => (blobs = []) }]);
+function squash() { for (const b of blobs) for (const q of b.pts) q.vy += 900; }
+['n:Blobs', 'pts:Point masses', 'p:Max pressure', 'sq:Most squashed'].forEach((x) => { const [k, l] = x.split(':'); PG.stat(k, l); });
+
+/* ---------- render ---------- */
+function render() {
+  ctx.clearRect(0, 0, cv.w, cv.h);
+  for (const o of obstacles) {
+    ctx.fillStyle = '#1d2533'; ctx.strokeStyle = '#3a4357'; ctx.lineWidth = 2;
+    if (o.c) { ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, 7); ctx.fill(); ctx.stroke(); }
+    else { ctx.lineCap = 'round'; ctx.strokeStyle = '#3a4357'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke(); }
+  }
+  for (const b of blobs) {
+    const p = b.pts, c = centre(b), A = area(b), sq = PG.clamp(A / b.A0, 0.3, 1.3);
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) { const a = p[i], n = p[(i + 1) % N]; const mx = (a.x + n.x) / 2, my = (a.y + n.y) / 2; i ? ctx.quadraticCurveTo(a.x, a.y, mx, my) : ctx.moveTo(mx, my); }
+    ctx.quadraticCurveTo(p[0].x, p[0].y, (p[0].x + p[1].x) / 2, (p[0].y + p[1].y) / 2);
+    const g = ctx.createRadialGradient(c.x - b.r * 0.4, c.y - b.r * 0.5, 2, c.x, c.y, b.r * 1.3);
+    g.addColorStop(0, `hsl(${b.hue},90%,86%)`); g.addColorStop(0.45, `hsl(${b.hue},75%,62%)`); g.addColorStop(1, `hsl(${b.hue},60%,30%)`);
+    ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = `hsla(${b.hue},90%,80%,.5)`; ctx.lineWidth = 1.5; ctx.stroke();
+    if (faces) {
+      let vx = 0, vy = 0; for (const q of p) { vx += q.vx; vy += q.vy; } vx /= N; vy /= N;
+      const lx = PG.clamp(vx * 0.01, -5, 5), ly = PG.clamp(vy * 0.01, -5, 5), e = b.r * 0.28, er = Math.max(3, b.r * 0.13);
+      const blink = b.blink < 0 ? (b.blink < -0.12 ? ((b.blink = PG.rand(2, 6)), 1) : 0.15) : 1;
+      const squint = sq < 0.75 ? 0.3 : blink;
+      ctx.fillStyle = '#0b0e15';
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(c.x + s * e + lx, c.y - b.r * 0.12 + ly, er, er * squint, 0, 0, 7); ctx.fill(); }
+      ctx.strokeStyle = '#0b0e15'; ctx.lineWidth = 2; ctx.beginPath();
+      const mo = sq < 0.75 ? -1 : 1; ctx.arc(c.x + lx, c.y + b.r * 0.22 + ly - (mo < 0 ? b.r * 0.12 : 0), b.r * 0.16, mo > 0 ? 0.2 : Math.PI + 0.2, mo > 0 ? Math.PI - 0.2 : -0.2); ctx.stroke();
+    }
+  }
+  if (grab && blobs[grab.b]) { const q = blobs[grab.b].pts[grab.i]; ctx.strokeStyle = 'rgba(124,200,255,.7)'; ctx.setLineDash([3, 4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(ptr.x, ptr.y); ctx.stroke(); ctx.setLineDash([]); }
+}
+function stats() {
+  let mn = 9; for (const b of blobs) mn = Math.min(mn, area(b) / b.A0);
+  PG.setStat('n', blobs.length + ' / ' + MAXB); PG.setStat('pts', blobs.length * N);
+  PG.setStat('p', blobs.length ? (maxP / pressure).toFixed(2) + '× rest' : '–');
+  PG.setStat('sq', blobs.length ? (mn * 100).toFixed(0) + ' % area' : '–');
+}
+PG.game({
+  update, render, stats, reset,
+  init: (a) => { api = a; reset(); },
+  keys: {
+    Digit1: () => laySeg.set('pegs', true), Digit2: () => laySeg.set('ramps', true), Digit3: () => laySeg.set('empty', true),
+    KeyB: () => spawn(ptr.inside ? ptr.x : cv.w / 2, ptr.inside ? ptr.y : 80), KeyX: squash,
+  },
+});
+window.__sim = { get blobs() { return blobs; }, area, update, render, spawn };
+})();
+</script>
+</body>
+</html>

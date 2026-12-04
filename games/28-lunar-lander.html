@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lunar Lander · Physics Playground</title>
+<meta name="description" content="Fly a rocket lander down to the pads on the Moon, Mars or Ceres with limited fuel.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%237cc8ff'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#090b10;--bg2:#0d1017;--surface:#12161f;--surface2:#181d28;--line:#232a37;--line2:#2e3646;
+  --text:#e7eaf0;--muted:#939bb0;--faint:#5f687c;
+  --accent:#7cc8ff;--accent-2:#9d8cff;--accent-soft:rgba(124,200,255,.14);
+  --ok:#5ee0a0;--warn:#f5c26b;--danger:#ff7a85;
+  --radius:14px;--radius-sm:9px;
+  --font:"Inter","SF Pro Text","Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --mono:"JetBrains Mono","SF Mono","Cascadia Code",ui-monospace,Menlo,Consolas,monospace;
+  --panel-w:330px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(1200px 600px at 80% -10%,rgba(124,200,255,.06),transparent 60%),radial-gradient(900px 500px at -10% 110%,rgba(157,140,255,.05),transparent 60%),var(--bg);
+  color:var(--text);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
+a{color:inherit}
+button,input,select{font:inherit;color:inherit}
+.app{display:grid;grid-template-rows:60px 1fr;height:100vh;height:100dvh}
+.topbar{display:flex;align-items:center;gap:16px;padding:0 18px;border-bottom:1px solid var(--line);background:rgba(13,16,23,.82);backdrop-filter:blur(10px);min-width:0}
+.back{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--muted);padding:7px 12px 7px 9px;border-radius:999px;border:1px solid var(--line);transition:all .18s ease;white-space:nowrap;font-size:13px}
+.back:hover{color:var(--text);border-color:var(--line2);background:var(--surface)}
+.back svg{width:16px;height:16px}
+.title{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.title h1{font-size:16px;font-weight:600;margin:0;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);padding:3px 9px;border-radius:999px;white-space:nowrap}
+.chip.engine{color:var(--muted);background:var(--surface2)}
+.transport{display:flex;gap:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 14px;border-radius:10px;border:1px solid var(--line2);background:var(--surface);cursor:pointer;transition:background .15s,border-color .15s,opacity .15s,transform .08s;font-size:13px;font-weight:500;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--surface2);border-color:#3a4357}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.38;cursor:default}
+.btn.primary{background:linear-gradient(180deg,#8fd2ff,#62b4f2);border-color:transparent;color:#06121f}
+.btn.primary:hover:not(:disabled){background:linear-gradient(180deg,#a3dbff,#72bdf5)}
+.btn svg{width:14px;height:14px}
+.btn.sm{height:30px;padding:0 11px;font-size:12.5px}
+.btn.block{width:100%}
+.fps{font:12px var(--mono);color:var(--faint);min-width:54px;text-align:right}
+.layout{display:grid;grid-template-columns:1fr var(--panel-w);min-height:0}
+.stage{position:relative;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 0%,#111723 0%,#0a0d13 70%)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.hud{position:absolute;left:14px;top:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none;max-width:calc(100% - 28px)}
+.hud .pill{font:12px var(--mono);color:var(--muted);background:rgba(13,16,23,.72);border:1px solid var(--line);border-radius:999px;padding:4px 10px;backdrop-filter:blur(6px)}
+.hud .pill b{color:var(--text);font-weight:500}
+.paused-badge{position:absolute;right:14px;top:12px;font:600 11px var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--warn);background:rgba(245,194,107,.1);border:1px solid rgba(245,194,107,.28);padding:4px 10px;border-radius:999px;opacity:0;transform:translateY(-4px);transition:all .2s;pointer-events:none}
+.paused .paused-badge{opacity:1;transform:none}
+.toast{position:absolute;left:50%;bottom:22px;transform:translate(-50%,12px);background:rgba(20,24,33,.94);border:1px solid var(--line2);padding:9px 16px;border-radius:12px;font-size:13px;opacity:0;transition:all .25s ease;pointer-events:none;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(9,11,16,.7);backdrop-filter:blur(4px);z-index:5}
+.overlay.show{display:flex}
+.overlay .box{background:var(--surface);border:1px solid var(--line2);border-radius:18px;padding:26px 28px;max-width:380px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.overlay h3{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
+.overlay p{margin:0 0 16px;color:var(--muted)}
+.panel{border-left:1px solid var(--line);background:var(--bg2);overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 14px 15px}
+.card h2{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 12px}
+.desc{margin:0;color:var(--muted);font-size:13.5px}
+.ctl{margin-bottom:13px}
+.ctl:last-child{margin-bottom:0}
+.ctl-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;gap:8px}
+.ctl label,.ctl .lbl{font-size:13px;color:var(--text)}
+.ctl output{font:12px var(--mono);color:var(--accent)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;cursor:pointer;margin:0;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line2) var(--p))}
+input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line2) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#eaf6ff;border:3px solid var(--accent);margin-top:-6px;box-shadow:0 0 0 4px rgba(124,200,255,.12);transition:box-shadow .15s}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#eaf6ff;border:3px solid var(--accent)}
+input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(124,200,255,.18)}
+input[type=range]:focus-visible{outline:none}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(124,200,255,.35)}
+input[type=range]:disabled{opacity:.4;cursor:default}
+.seg{display:flex;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;color:var(--muted);padding:6px 6px;border-radius:7px;cursor:pointer;font-size:12.5px;transition:all .15s;white-space:nowrap}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--surface2);color:var(--text);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 1px 3px rgba(0,0,0,.3)}
+.switch{display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none}
+.switch input{position:absolute;opacity:0;pointer-events:none}
+.switch .track{width:34px;height:20px;border-radius:999px;background:var(--line2);position:relative;transition:background .18s;flex:none}
+.switch .track::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#cfd6e4;transition:transform .18s}
+.switch input:checked+.track{background:var(--accent)}
+.switch input:checked+.track::after{transform:translateX(14px);background:#06121f}
+.switch input:focus-visible+.track{box-shadow:0 0 0 3px rgba(124,200,255,.35)}
+.btn-row{display:flex;gap:6px;flex-wrap:wrap}
+.btn-row .btn{flex:1}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.stat span{display:block;font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat b{display:block;font:500 14px var(--mono);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.stat.wide{grid-column:1/-1}
+.howto{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.howto li{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:13px}
+.howto .keys{flex:none;min-width:92px;display:flex;flex-wrap:wrap;gap:4px}
+kbd{font:11px var(--mono);color:var(--text);background:var(--surface2);border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.note{font-size:12px;color:var(--faint);margin:10px 0 0}
+.sep{height:1px;background:var(--line);margin:12px 0}
+@media (max-width:960px){
+  body{overflow:auto}
+  .app{height:auto;min-height:100vh;grid-template-rows:auto auto}
+  .topbar{flex-wrap:wrap;padding:10px 14px;gap:10px;position:sticky;top:0;z-index:10}
+  .title{order:3;flex-basis:100%}
+  .transport{margin-left:auto}
+  .layout{grid-template-columns:1fr}
+  .stage{height:62vh;min-height:380px}
+  .panel{border-left:0;border-top:1px solid var(--line);overflow:visible;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:start}
+}
+@media (max-width:520px){.transport .btn span{display:none}.fps{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+</style>
+
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="back" href="../index.html" aria-label="Back to dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Dashboard</a>
+    <div class="title"><h1>Lunar Lander</h1><span class="chip">Gravitation</span><span class="chip engine">Custom solver</span></div>
+    <div class="transport">
+      <button class="btn primary" id="btnStart" type="button" title="Start (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg><span>Start</span></button>
+      <button class="btn" id="btnPause" type="button" title="Pause (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg><span>Pause</span></button>
+      <button class="btn" id="btnReset" type="button" title="Reset (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg><span>Reset</span></button>
+    </div>
+    <div class="fps" id="fps">– fps</div>
+  </header>
+  <main class="layout">
+    <section class="stage" id="stage">
+      <canvas id="c" tabindex="0" aria-label="Lunar Lander simulation canvas"></canvas>
+      <div class="hud" id="hud"></div>
+      <div class="paused-badge">Paused</div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="overlay" id="overlay"></div>
+    </section>
+    <aside class="panel">
+      <div class="card"><h2>About</h2><p class="desc">Your lander has a main engine and attitude thrusters. Thrust pushes along the lander's axis, so you tilt to steer, and burning fuel makes the lander lighter: ṁ = F / (I<sub>sp</sub>·g₀), the rocket equation in action. Touch down on a pad slower than 2 m/s vertically and 1.5 m/s sideways, tilted less than 10°. Narrow pads score more.</p></div>
+      <div class="card"><h2>Parameters</h2><div id="controls"></div></div>
+      <div class="card"><h2>Live values</h2><div class="stats" id="stats"></div></div>
+      <div class="card"><h2>Controls</h2><ul class="howto">
+<li><span class="keys"><kbd>↑</kbd> <kbd>W</kbd></span><span>Main engine</span></li>
+          <li><span class="keys"><kbd>←</kbd> <kbd>→</kbd> <kbd>A</kbd> <kbd>D</kbd></span><span>Rotate</span></li>
+          <li><span class="keys"><kbd>Hold mouse</kbd></span><span>Thrust towards the pointer (touch friendly)</span></li>
+          <li><span class="keys"><kbd>Enter</kbd></span><span>Next level / retry</span></li>
+          <li><span class="keys"><kbd>Space</kbd> <kbd>R</kbd></span><span>Pause / restart level</span></li>
+        </ul></div>
+    </aside>
+  </main>
+</div>
+<script>
+/* Physics Playground shared runtime (inlined into every game so each file runs on its own). */
+const PG = (() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const listeners = [];
+  const observers = [];
+  let rafId = 0;
+
+  function on(target, type, fn, opts) {
+    target.addEventListener(type, fn, opts);
+    listeners.push([target, type, fn, opts]);
+    return fn;
+  }
+  function cleanup() {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+    for (const [t, ty, fn, o] of listeners) t.removeEventListener(ty, fn, o);
+    listeners.length = 0;
+    for (const o of observers) o.disconnect();
+    observers.length = 0;
+  }
+  window.addEventListener('pagehide', cleanup, { once: true });
+
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const palette = ['#7cc8ff', '#9d8cff', '#5ee0c4', '#f5c26b', '#ff8fa3', '#c4b5fd', '#67e8f9', '#fda47a'];
+  const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+
+  /* ---------- canvas ---------- */
+  function canvas(el, onResize) {
+    const ctx = el.getContext('2d');
+    const state = { ctx, w: 1, h: 1, dpr: 1, el };
+    let pending = false;
+    let ready = false;
+    function resize() {
+      pending = false;
+      const r = el.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.floor(r.width));
+      const h = Math.max(1, Math.floor(r.height));
+      if (w === state.w && h === state.h && dpr === state.dpr && el.width === Math.floor(w * dpr)) return;
+      state.w = w; state.h = h; state.dpr = dpr;
+      el.width = Math.floor(w * dpr);
+      el.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (onResize && ready) onResize(w, h);
+    }
+    const ro = new ResizeObserver(() => {
+      if (!pending) { pending = true; requestAnimationFrame(resize); }
+    });
+    ro.observe(el.parentElement);
+    observers.push(ro);
+    on(window, 'resize', () => { if (!pending) { pending = true; requestAnimationFrame(resize); } });
+    state.w = 0; // force first resize (game state is not initialised yet, so no callback)
+    resize();
+    ready = true;
+    state.resize = resize;
+    return state;
+  }
+
+  /* ---------- pointer ---------- */
+  function pointer(el, h) {
+    const p = { x: 0, y: 0, down: false, button: 0, vx: 0, vy: 0, inside: false, shift: false };
+    let lastT = 0;
+    function pos(e) {
+      const r = el.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+    on(el, 'pointerdown', (e) => {
+      const q = pos(e);
+      p.x = q.x; p.y = q.y; p.vx = p.vy = 0; p.down = true; p.button = e.button; p.shift = e.shiftKey;
+      lastT = performance.now();
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      el.focus({ preventScroll: true });
+      if (h.down) h.down(p, e);
+      e.preventDefault();
+    });
+    on(el, 'pointermove', (e) => {
+      const q = pos(e);
+      const now = performance.now();
+      const dt = Math.max(1, now - lastT) / 1000;
+      const nvx = (q.x - p.x) / dt, nvy = (q.y - p.y) / dt;
+      p.vx = lerp(p.vx, nvx, 0.5); p.vy = lerp(p.vy, nvy, 0.5);
+      lastT = now;
+      p.x = q.x; p.y = q.y; p.inside = true; p.shift = e.shiftKey;
+      if (h.move) h.move(p, e);
+    });
+    const up = (e) => {
+      if (!p.down) return;
+      p.down = false;
+      try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (h.up) h.up(p, e);
+    };
+    on(el, 'pointerup', up);
+    on(el, 'pointercancel', up);
+    on(el, 'pointerleave', () => { p.inside = false; });
+    on(el, 'contextmenu', (e) => e.preventDefault());
+    if (h.wheel) on(el, 'wheel', (e) => { e.preventDefault(); const q = pos(e); h.wheel(e.deltaY, q, e); }, { passive: false });
+    return p;
+  }
+
+  /* ---------- UI builders ---------- */
+  let uid = 0;
+  function fmtNum(v, digits) { return Number(v).toFixed(digits); }
+  function setFill(input) {
+    const p = ((input.value - input.min) / (input.max - input.min)) * 100;
+    input.style.setProperty('--p', p + '%');
+  }
+  function slider(parent, o) {
+    const id = 'ctl' + ++uid;
+    const digits = o.digits != null ? o.digits : (String(o.step).split('.')[1] || '').length;
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<div class="ctl-row"><label for="${id}">${o.label}</label><output for="${id}"></output></div>
+      <input type="range" id="${id}" min="${o.min}" max="${o.max}" step="${o.step}" value="${o.value}">`;
+    parent.appendChild(wrap);
+    const input = wrap.querySelector('input');
+    const out = wrap.querySelector('output');
+    const fmt = o.format || ((v) => fmtNum(v, digits) + (o.unit ? ' ' + o.unit : ''));
+    const api = {
+      el: wrap, input,
+      get value() { return parseFloat(input.value); },
+      set(v, fire) { input.value = v; setFill(input); out.textContent = fmt(parseFloat(input.value)); if (fire && o.onInput) o.onInput(api.value); },
+      disable(d) { input.disabled = !!d; },
+    };
+    on(input, 'input', () => { setFill(input); out.textContent = fmt(api.value); if (o.onInput) o.onInput(api.value); });
+    if (o.onChange) on(input, 'change', () => o.onChange(api.value));
+    api.set(o.value);
+    return api;
+  }
+  function segmented(parent, o) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = (o.label ? `<div class="ctl-row"><span class="lbl">${o.label}</span></div>` : '') + '<div class="seg" role="radiogroup"></div>';
+    const seg = wrap.querySelector('.seg');
+    if (o.label) seg.setAttribute('aria-label', o.label);
+    let value = o.value;
+    const btns = o.options.map((opt) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = opt.label;
+      b.setAttribute('role', 'radio');
+      b.dataset.value = opt.value;
+      on(b, 'click', () => { api.set(opt.value, true); });
+      seg.appendChild(b);
+      return b;
+    });
+    const api = {
+      el: wrap,
+      get value() { return value; },
+      set(v, fire) {
+        value = v;
+        btns.forEach((b) => { const onb = b.dataset.value === String(v); b.classList.toggle('on', onb); b.setAttribute('aria-checked', onb); });
+        if (fire && o.onChange) o.onChange(v);
+      },
+    };
+    api.set(value);
+    parent.appendChild(wrap);
+    return api;
+  }
+  function toggle(parent, o) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<label class="switch"><span>${o.label}</span><input type="checkbox"${o.value ? ' checked' : ''}><span class="track"></span></label>`;
+    const input = wrap.querySelector('input');
+    on(input, 'change', () => o.onChange && o.onChange(input.checked));
+    parent.appendChild(wrap);
+    return { el: wrap, get value() { return input.checked; }, set(v) { input.checked = !!v; } };
+  }
+  function buttons(parent, list) {
+    const row = document.createElement('div');
+    row.className = 'ctl btn-row';
+    const out = list.map((b) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'btn sm' + (b.primary ? ' primary' : '');
+      el.textContent = b.label;
+      if (b.title) el.title = b.title;
+      on(el, 'click', b.onClick);
+      row.appendChild(el);
+      return el;
+    });
+    parent.appendChild(row);
+    return out;
+  }
+  function section(title, parent = $('#controls')) {
+    const h = document.createElement('div');
+    if (title) {
+      h.innerHTML = `<div class="sep"></div><h2 style="font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 10px">${title}</h2>`;
+      if (!parent.children.length) h.firstChild.remove();
+    }
+    parent.appendChild(h);
+    return h;
+  }
+
+  /* ---------- stats ---------- */
+  const statEls = new Map();
+  const statVals = new Map();
+  function stat(key, label, wide) {
+    const grid = $('#stats');
+    const d = document.createElement('div');
+    d.className = 'stat' + (wide ? ' wide' : '');
+    d.innerHTML = `<span>${label}</span><b>–</b>`;
+    grid.appendChild(d);
+    statEls.set(key, d.querySelector('b'));
+  }
+  function setStat(key, v) { statVals.set(key, v); }
+  function flushStats() {
+    for (const [k, v] of statVals) {
+      const el = statEls.get(k);
+      if (el && el.textContent !== String(v)) el.textContent = v;
+    }
+  }
+
+  let toastTimer = 0;
+  function toast(msg, ms = 1800) {
+    const t = $('#toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+  }
+  function overlay(title, text, btnLabel, onClick) {
+    const o = $('#overlay');
+    o.innerHTML = `<div class="box"><h3></h3><p></p>${btnLabel ? '<button class="btn primary" type="button"></button>' : ''}</div>`;
+    o.querySelector('h3').textContent = title;
+    o.querySelector('p').textContent = text;
+    if (btnLabel) {
+      const b = o.querySelector('button');
+      b.textContent = btnLabel;
+      b.addEventListener('click', () => { hideOverlay(); onClick && onClick(); }, { once: true });
+    }
+    o.classList.add('show');
+  }
+  function hideOverlay() { const o = $('#overlay'); o.classList.remove('show'); }
+
+  function requireMatter() {
+    if (window.Matter && window.Matter.Engine) return true;
+    overlay('Physics engine unavailable', 'Matter.js could not be loaded from the CDN. Check your internet connection and reload the page.', 'Reload', () => location.reload());
+    document.querySelectorAll('.transport .btn').forEach((b) => (b.disabled = true));
+    return false;
+  }
+
+  /* ---------- game loop ---------- */
+  function game(g) {
+    const dt = g.dt || 1 / 60;
+    const maxSteps = g.maxSteps || 4;
+    let running = true, acc = 0, last = performance.now();
+    let frames = 0, fpsT = last, statT = 0;
+    const startBtn = $('#btnStart'), pauseBtn = $('#btnPause'), resetBtn = $('#btnReset');
+    const app = $('.app');
+    function sync() {
+      startBtn.disabled = running;
+      pauseBtn.disabled = !running;
+      app.classList.toggle('paused', !running);
+    }
+    const api = {
+      get running() { return running; },
+      start() { running = true; last = performance.now(); acc = 0; sync(); },
+      pause() { running = false; sync(); },
+      toggle() { running ? api.pause() : api.start(); },
+      reset() { acc = 0; g.reset && g.reset(); flushStats(); },
+      dt,
+    };
+    on(startBtn, 'click', api.start);
+    on(pauseBtn, 'click', api.pause);
+    on(resetBtn, 'click', api.reset);
+    on(window, 'keydown', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (g.keys && g.keys[e.code]) { g.keys[e.code](e); e.preventDefault(); return; }
+      if (e.code === 'Space') { api.toggle(); e.preventDefault(); }
+      else if (e.code === 'KeyR') { api.reset(); e.preventDefault(); }
+    });
+    function frame(now) {
+      rafId = requestAnimationFrame(frame);
+      let el = (now - last) / 1000;
+      last = now;
+      if (el > 0.1) el = 0.1;
+      if (running) {
+        acc += el;
+        let n = 0;
+        while (acc >= dt && n < maxSteps) { g.update(dt); acc -= dt; n++; }
+        if (n === maxSteps && acc > dt) acc = 0; // drop time instead of spiralling
+      }
+      g.render(running ? acc / dt : 0);
+      frames++;
+      if (now - fpsT >= 500) {
+        const fps = Math.round((frames * 1000) / (now - fpsT));
+        $('#fps').textContent = fps + ' fps';
+        frames = 0; fpsT = now;
+      }
+      if (now - statT > 120) { statT = now; if (g.stats) g.stats(); flushStats(); }
+    }
+    sync();
+    if (g.init) g.init(api);
+    rafId = requestAnimationFrame(frame);
+    window.__game = api; // exposed for automated testing
+    return api;
+  }
+
+  return { $, on, clamp, lerp, rand, pick, palette, canvas, pointer, slider, segmented, toggle, buttons, section, stat, setStat, toast, overlay, hideOverlay, requireMatter, game, cleanup };
+})();
+
+</script>
+
+<script>
+(() => {
+'use strict';
+const cv = PG.canvas(PG.$('#c'), () => {});
+const ctx = cv.ctx;
+const BODIES = { moon: { name: 'Moon', g: 1.62, sky: '#0b0e15', ground: '#3a3f4b', rim: '#9aa6bd' }, mars: { name: 'Mars', g: 3.71, sky: '#1a0f0c', ground: '#5a2d1e', rim: '#d47a4f' }, ceres: { name: 'Ceres', g: 0.28, sky: '#0b0e15', ground: '#2d3039', rim: '#7b8290' } };
+const WORLD = 320, DRY = 1500, ISP = 311, G0 = 9.81, VMAX = 2, HMAX = 1.5, AMAX = 10;
+let body = 'moon', twr = 2.4, fuel0 = 450, assist = false, level = 1, score = 0, best = 0;
+let L, terrain = [], pads = [], parts = [], state = 'fly', onPad = false, keys = {}, ptr = null, cam = { x: 0, y: 0, s: 3 }, msgT = 0, api = null;
+
+function rng(seed) { return () => ((seed = (seed * 16807) % 2147483647) / 2147483647); }
+function makeTerrain() {
+  const r = rng(level * 7919 + (body === 'mars' ? 3 : body === 'ceres' ? 5 : 1)), n = 81, step = WORLD / (n - 1);
+  terrain = []; let h = 30;
+  for (let i = 0; i < n; i++) { h += (r() - 0.5) * 14; h = PG.clamp(h, 5, 70); terrain.push([i * step, h]); }
+  pads = [];
+  const specs = [[6, 3], [10, 2], [16, 1]];
+  const slots = [0.2, 0.5, 0.8].sort(() => r() - 0.5);
+  specs.forEach(([w, mult], k) => {
+    const cx = WORLD * slots[k] + (r() - 0.5) * 30, i0 = Math.max(1, Math.floor((cx - w / 2) / step)), i1 = Math.min(n - 2, Math.ceil((cx + w / 2) / step));
+    const ph = terrain[i0][1];
+    for (let i = i0; i <= i1; i++) terrain[i][1] = ph;
+    pads.push({ x0: terrain[i0][0], x1: terrain[i1][0], y: ph, mult });
+  });
+}
+function groundAt(x) {
+  const step = WORLD / (terrain.length - 1), i = PG.clamp(Math.floor(x / step), 0, terrain.length - 2), f = (x - terrain[i][0]) / step;
+  return terrain[i][1] + (terrain[i + 1][1] - terrain[i][1]) * PG.clamp(f, 0, 1);
+}
+function reset() {
+  makeTerrain();
+  const g = BODIES[body].g, fuel = Math.max(120, fuel0 - (level - 1) * 25);
+  L = { x: 30, y: 150, vx: 9, vy: 0, a: -0.4, w: 0, fuel, fuel0: fuel, thrust: 0, Fmax: twr * (DRY + fuel) * g };
+  parts = []; state = 'fly'; onPad = false; PG.hideOverlay();
+  cam = { x: L.x, y: L.y, s: 3 };
+}
+function update(dt) {
+  if (state !== 'fly') { stepParticles(dt); return; }
+  const g = BODIES[body].g, m = DRY + L.fuel;
+  let throttle = keys.up ? 1 : 0, rot = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  if (ptr && ptr.down) {
+    throttle = 1;
+    const sx = (L.x - cam.x) * cam.s + cv.w / 2, sy = cv.h / 2 - (L.y - cam.y) * cam.s;
+    const target = PG.clamp(Math.atan2(ptr.x - sx, sy - ptr.y), -1.4, 1.4);
+    rot = PG.clamp((target - L.a) * 3, -1, 1);
+  }
+  if (assist && !throttle && L.vy < -1.6 && L.y - groundAt(L.x) < 25) throttle = 0.6;
+  if (L.fuel <= 0) throttle = 0;
+  L.thrust = throttle;
+  L.w += (rot * 2.4 - L.w * 2.5) * dt; L.a += L.w * dt;
+  const F = throttle * L.Fmax, ax = (Math.sin(L.a) * F) / m, ay = (Math.cos(L.a) * F) / m - g;
+  L.vx += ax * dt; L.vy += ay * dt; L.x += L.vx * dt; L.y += L.vy * dt;
+  L.fuel = Math.max(0, L.fuel - (F / (ISP * G0)) * dt);
+  if (L.x < 2) { L.x = 2; L.vx = Math.abs(L.vx) * 0.3; } if (L.x > WORLD - 2) { L.x = WORLD - 2; L.vx = -Math.abs(L.vx) * 0.3; }
+  if (throttle) for (let i = 0; i < 3; i++) { const s = PG.rand(-0.25, 0.25); parts.push({ x: L.x - Math.sin(L.a) * 2.2, y: L.y - Math.cos(L.a) * 2.2, vx: L.vx - Math.sin(L.a + s) * PG.rand(18, 30), vy: L.vy - Math.cos(L.a + s) * PG.rand(18, 30), life: PG.rand(0.4, 0.8), c: 'flame' }); }
+  stepParticles(dt);
+  // touchdown: check both feet against the ground
+  const feet = [-1, 1].map((s) => [L.x + Math.cos(L.a) * 1.8 * s - Math.sin(L.a) * 2.3, L.y - Math.sin(L.a) * 1.8 * s - Math.cos(L.a) * 2.3]);
+  if (feet.some(([fx, fy]) => fy <= groundAt(fx))) touchdown(feet);
+}
+function touchdown(feet) {
+  const deg = Math.abs((L.a * 180) / Math.PI), pad = pads.find((p) => feet.every(([fx]) => fx >= p.x0 && fx <= p.x1));
+  const soft = -L.vy <= VMAX && Math.abs(L.vx) <= HMAX && deg <= AMAX;
+  if (soft) {
+    L.vx = L.vy = L.w = 0; L.y = groundAt(L.x) + 2.3; state = 'landed';
+    onPad = !!pad;
+    if (pad) {
+      const pts = Math.round((100 + L.fuel) * pad.mult); score += pts; best = Math.max(best, score);
+      try { localStorage.setItem('pg-lander-best', best); } catch (_) {}
+      PG.overlay(`Landed! ×${pad.mult} pad`, `+${pts} points · fuel left ${L.fuel.toFixed(0)} kg · total ${score}`, 'Next level', nextLevel);
+    } else PG.overlay('Landed off the pad', 'Safe, but it doesn’t count. Try for a pad.', 'Retry', reset);
+  } else {
+    state = 'crashed';
+    for (let i = 0; i < 60; i++) { const a = PG.rand(0, Math.PI * 2), s = PG.rand(4, 22); parts.push({ x: L.x, y: L.y, vx: Math.cos(a) * s + L.vx * 0.3, vy: Math.abs(Math.sin(a)) * s, life: PG.rand(0.8, 2), c: i % 3 ? 'fire' : 'debris' }); }
+    const why = -L.vy > VMAX ? `vertical ${(-L.vy).toFixed(1)} m/s (max ${VMAX})` : Math.abs(L.vx) > HMAX ? `sideways ${Math.abs(L.vx).toFixed(1)} m/s (max ${HMAX})` : `tilt ${deg.toFixed(0)}° (max ${AMAX}°)`;
+    setTimeout(() => state === 'crashed' && PG.overlay('Crashed', `Too fast or tilted: ${why}.`, 'Retry', () => { score = 0; reset(); }), 900);
+  }
+}
+function nextLevel() { level++; reset(); }
+function stepParticles(dt) {
+  const g = BODIES[body].g;
+  for (const p of parts) { p.vy -= g * dt * (p.c === 'flame' ? 0.2 : 1); p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; if (p.y < groundAt(p.x)) { p.y = groundAt(p.x); p.vy *= -0.3; p.vx *= 0.6; } }
+  parts = parts.filter((p) => p.life > 0);
+}
+
+/* ---------- input ---------- */
+const keyMap = { ArrowUp: 'up', KeyW: 'up', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+PG.on(window, 'keydown', (e) => { const k = keyMap[e.code]; if (k) { keys[k] = true; e.preventDefault(); } if (e.code === 'Enter' && state !== 'fly') { if (state === 'landed' && onPad) nextLevel(); else { if (state === 'crashed') score = 0; reset(); } } });
+PG.on(window, 'keyup', (e) => { const k = keyMap[e.code]; if (k) keys[k] = false; });
+PG.on(window, 'blur', () => (keys = {}));
+ptr = PG.pointer(cv.el, { down() { if (api && !api.running) api.start(); } });
+
+/* ---------- UI ---------- */
+const C = PG.$('#controls');
+PG.segmented(C, { label: 'World', value: body, options: Object.entries(BODIES).map(([k, b]) => ({ value: k, label: `${b.name} ${b.g}` })), onChange: (v) => { body = v; score = 0; reset(); } });
+PG.slider(C, { label: 'Engine thrust (× start weight)', min: 1.2, max: 5, step: 0.1, value: twr, digits: 1, onChange: (v) => { twr = v; reset(); } });
+PG.slider(C, { label: 'Starting fuel', min: 100, max: 1000, step: 10, value: fuel0, unit: 'kg', onChange: (v) => { fuel0 = v; reset(); } });
+PG.toggle(C, { label: 'Landing assist (auto-burn near ground)', value: assist, onChange: (v) => (assist = v) });
+PG.buttons(C, [{ label: 'Restart level', onClick: reset }, { label: 'New game', onClick: () => { level = 1; score = 0; reset(); } }]);
+try { best = +localStorage.getItem('pg-lander-best') || 0; } catch (_) {}
+['alt:Altitude', 'vy:Vertical speed', 'vx:Horizontal speed', 'tilt:Tilt', 'fuel:Fuel', 'm:Mass', 'twr:Thrust / weight', 'sc:Score (best)'].forEach((x) => { const [k, l] = x.split(':'); PG.stat(k, l); });
+
+/* ---------- render ---------- */
+function render() {
+  const B = BODIES[body];
+  const alt = L.y - groundAt(L.x), want = PG.clamp((cv.h * 0.55) / Math.max(25, alt * 1.4), 1.2, 9);
+  cam.s = PG.lerp(cam.s, want, 0.04);
+  const halfW = cv.w / 2 / cam.s;
+  cam.x = PG.lerp(cam.x, PG.clamp(L.x, halfW, Math.max(halfW, WORLD - halfW)), 0.08);
+  cam.y = PG.lerp(cam.y, L.y - alt * 0.35, 0.08);
+  const X = (x) => (x - cam.x) * cam.s + cv.w / 2, Y = (y) => cv.h / 2 - (y - cam.y) * cam.s;
+  ctx.fillStyle = B.sky; ctx.fillRect(0, 0, cv.w, cv.h);
+  let sd = 9; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  ctx.fillStyle = '#cfe3ff'; for (let i = 0; i < 90; i++) { ctx.globalAlpha = 0.2 + rr() * 0.5; ctx.fillRect(((rr() * cv.w - cam.x * 0.3) % cv.w + cv.w) % cv.w, rr() * cv.h * 0.7, 1.3, 1.3); } ctx.globalAlpha = 1;
+  // terrain
+  ctx.fillStyle = B.ground; ctx.beginPath(); ctx.moveTo(X(0), cv.h + 10);
+  for (const [x, y] of terrain) ctx.lineTo(X(x), Y(y));
+  ctx.lineTo(X(WORLD), cv.h + 10); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = B.rim; ctx.lineWidth = 1.5; ctx.beginPath(); terrain.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)))); ctx.stroke();
+  for (const p of pads) {
+    ctx.strokeStyle = p.mult === 3 ? '#ff8fa3' : p.mult === 2 ? '#f5c26b' : '#5ee0a0'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(X(p.x0), Y(p.y)); ctx.lineTo(X(p.x1), Y(p.y)); ctx.stroke();
+    ctx.fillStyle = ctx.strokeStyle; ctx.font = '600 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('×' + p.mult, X((p.x0 + p.x1) / 2), Y(p.y) + 18);
+  }
+  for (const p of parts) {
+    const a = PG.clamp(p.life, 0, 1);
+    ctx.fillStyle = p.c === 'flame' ? `rgba(255,${150 + a * 100},${60 + a * 120},${a})` : p.c === 'fire' ? `rgba(255,${120 * a},40,${a})` : `rgba(180,190,210,${a})`;
+    ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), Math.max(1.2, (p.c === 'debris' ? 0.35 : 0.5) * cam.s * (p.c === 'flame' ? 1 - a * 0.4 : 1)), 0, 7); ctx.fill();
+  }
+  if (state !== 'crashed') {
+    ctx.save(); ctx.translate(X(L.x), Y(L.y)); ctx.rotate(L.a); ctx.scale(cam.s, cam.s); ctx.lineWidth = 0.18; ctx.lineJoin = 'round';
+    ctx.fillStyle = '#c9d2e3'; ctx.strokeStyle = '#5b6578';
+    ctx.beginPath(); ctx.moveTo(-1.3, -0.4); ctx.lineTo(-1, -2.2); ctx.lineTo(1, -2.2); ctx.lineTo(1.3, -0.4); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f5c26b'; ctx.fillRect(-1.5, -0.4, 3, 1.3); ctx.strokeRect(-1.5, -0.4, 3, 1.3);
+    ctx.fillStyle = '#7cc8ff'; ctx.beginPath(); ctx.arc(0, -1.4, 0.4, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#c9d2e3'; ctx.lineWidth = 0.22; ctx.beginPath(); ctx.moveTo(-1.2, 0.9); ctx.lineTo(-1.8, 2.3); ctx.moveTo(1.2, 0.9); ctx.lineTo(1.8, 2.3); ctx.moveTo(-2.2, 2.3); ctx.lineTo(-1.4, 2.3); ctx.moveTo(1.4, 2.3); ctx.lineTo(2.2, 2.3); ctx.stroke();
+    ctx.fillStyle = '#5b6578'; ctx.beginPath(); ctx.moveTo(-0.5, 0.9); ctx.lineTo(0.5, 0.9); ctx.lineTo(0.7, 1.6); ctx.lineTo(-0.7, 1.6); ctx.fill();
+    ctx.restore();
+  }
+  // gauges
+  const okV = -L.vy <= VMAX, okH = Math.abs(L.vx) <= HMAX, okA = Math.abs((L.a * 180) / Math.PI) <= AMAX;
+  const rows = [['ALT', alt.toFixed(1) + ' m', true], ['V↓', (-L.vy).toFixed(1) + ' m/s', okV], ['V→', L.vx.toFixed(1) + ' m/s', okH], ['TILT', ((L.a * 180) / Math.PI).toFixed(0) + '°', okA]];
+  ctx.font = '12px ui-monospace,monospace'; ctx.textAlign = 'left';
+  rows.forEach(([k, v, ok], i) => { ctx.fillStyle = '#5f687c'; ctx.fillText(k, cv.w - 150, 60 + i * 18); ctx.fillStyle = ok ? '#5ee0a0' : '#ff7a85'; ctx.fillText(v, cv.w - 100, 60 + i * 18); });
+  ctx.fillStyle = '#1d2533'; ctx.fillRect(cv.w - 150, 136, 130, 8); ctx.fillStyle = L.fuel / L.fuel0 > 0.25 ? '#7cc8ff' : '#ff7a85'; ctx.fillRect(cv.w - 150, 136, (130 * L.fuel) / L.fuel0, 8);
+  ctx.fillStyle = '#5f687c'; ctx.fillText(`level ${level} · ${B.name}`, cv.w - 150, 162);
+}
+function stats() {
+  const m = DRY + L.fuel, alt = L.y - groundAt(L.x);
+  PG.setStat('alt', alt.toFixed(1) + ' m'); PG.setStat('vy', (-L.vy).toFixed(2) + ' m/s ↓'); PG.setStat('vx', L.vx.toFixed(2) + ' m/s');
+  PG.setStat('tilt', ((L.a * 180) / Math.PI).toFixed(1) + '°'); PG.setStat('fuel', L.fuel.toFixed(0) + ' kg'); PG.setStat('m', m.toFixed(0) + ' kg');
+  PG.setStat('twr', (L.Fmax / (m * BODIES[body].g)).toFixed(2)); PG.setStat('sc', `${score} (${best})`);
+}
+reset();
+PG.game({ update, render, stats, reset, init: (a) => (api = a), keys: { Enter: () => {} } });
+window.__sim = { get L() { return L; }, get state() { return state; }, get pads() { return pads; }, groundAt, update, render, keys };
+})();
+</script>
+</body>
+</html>

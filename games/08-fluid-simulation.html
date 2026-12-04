@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fluid Simulation · Physics Playground</title>
+<meta name="description" content="Particle-based liquid with real pressure and viscosity.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%237cc8ff'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#090b10;--bg2:#0d1017;--surface:#12161f;--surface2:#181d28;--line:#232a37;--line2:#2e3646;
+  --text:#e7eaf0;--muted:#939bb0;--faint:#5f687c;
+  --accent:#7cc8ff;--accent-2:#9d8cff;--accent-soft:rgba(124,200,255,.14);
+  --ok:#5ee0a0;--warn:#f5c26b;--danger:#ff7a85;
+  --radius:14px;--radius-sm:9px;
+  --font:"Inter","SF Pro Text","Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --mono:"JetBrains Mono","SF Mono","Cascadia Code",ui-monospace,Menlo,Consolas,monospace;
+  --panel-w:330px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(1200px 600px at 80% -10%,rgba(124,200,255,.06),transparent 60%),radial-gradient(900px 500px at -10% 110%,rgba(157,140,255,.05),transparent 60%),var(--bg);
+  color:var(--text);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
+a{color:inherit}
+button,input,select{font:inherit;color:inherit}
+.app{display:grid;grid-template-rows:60px 1fr;height:100vh;height:100dvh}
+.topbar{display:flex;align-items:center;gap:16px;padding:0 18px;border-bottom:1px solid var(--line);background:rgba(13,16,23,.82);backdrop-filter:blur(10px);min-width:0}
+.back{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--muted);padding:7px 12px 7px 9px;border-radius:999px;border:1px solid var(--line);transition:all .18s ease;white-space:nowrap;font-size:13px}
+.back:hover{color:var(--text);border-color:var(--line2);background:var(--surface)}
+.back svg{width:16px;height:16px}
+.title{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.title h1{font-size:16px;font-weight:600;margin:0;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);padding:3px 9px;border-radius:999px;white-space:nowrap}
+.chip.engine{color:var(--muted);background:var(--surface2)}
+.transport{display:flex;gap:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 14px;border-radius:10px;border:1px solid var(--line2);background:var(--surface);cursor:pointer;transition:background .15s,border-color .15s,opacity .15s,transform .08s;font-size:13px;font-weight:500;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--surface2);border-color:#3a4357}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.38;cursor:default}
+.btn.primary{background:linear-gradient(180deg,#8fd2ff,#62b4f2);border-color:transparent;color:#06121f}
+.btn.primary:hover:not(:disabled){background:linear-gradient(180deg,#a3dbff,#72bdf5)}
+.btn svg{width:14px;height:14px}
+.btn.sm{height:30px;padding:0 11px;font-size:12.5px}
+.btn.block{width:100%}
+.fps{font:12px var(--mono);color:var(--faint);min-width:54px;text-align:right}
+.layout{display:grid;grid-template-columns:1fr var(--panel-w);min-height:0}
+.stage{position:relative;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 0%,#111723 0%,#0a0d13 70%)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.hud{position:absolute;left:14px;top:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none;max-width:calc(100% - 28px)}
+.hud .pill{font:12px var(--mono);color:var(--muted);background:rgba(13,16,23,.72);border:1px solid var(--line);border-radius:999px;padding:4px 10px;backdrop-filter:blur(6px)}
+.hud .pill b{color:var(--text);font-weight:500}
+.paused-badge{position:absolute;right:14px;top:12px;font:600 11px var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--warn);background:rgba(245,194,107,.1);border:1px solid rgba(245,194,107,.28);padding:4px 10px;border-radius:999px;opacity:0;transform:translateY(-4px);transition:all .2s;pointer-events:none}
+.paused .paused-badge{opacity:1;transform:none}
+.toast{position:absolute;left:50%;bottom:22px;transform:translate(-50%,12px);background:rgba(20,24,33,.94);border:1px solid var(--line2);padding:9px 16px;border-radius:12px;font-size:13px;opacity:0;transition:all .25s ease;pointer-events:none;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(9,11,16,.7);backdrop-filter:blur(4px);z-index:5}
+.overlay.show{display:flex}
+.overlay .box{background:var(--surface);border:1px solid var(--line2);border-radius:18px;padding:26px 28px;max-width:380px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.overlay h3{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
+.overlay p{margin:0 0 16px;color:var(--muted)}
+.panel{border-left:1px solid var(--line);background:var(--bg2);overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 14px 15px}
+.card h2{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 12px}
+.desc{margin:0;color:var(--muted);font-size:13.5px}
+.ctl{margin-bottom:13px}
+.ctl:last-child{margin-bottom:0}
+.ctl-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;gap:8px}
+.ctl label,.ctl .lbl{font-size:13px;color:var(--text)}
+.ctl output{font:12px var(--mono);color:var(--accent)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;cursor:pointer;margin:0;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line2) var(--p))}
+input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line2) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#eaf6ff;border:3px solid var(--accent);margin-top:-6px;box-shadow:0 0 0 4px rgba(124,200,255,.12);transition:box-shadow .15s}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#eaf6ff;border:3px solid var(--accent)}
+input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(124,200,255,.18)}
+input[type=range]:focus-visible{outline:none}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(124,200,255,.35)}
+input[type=range]:disabled{opacity:.4;cursor:default}
+.seg{display:flex;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;color:var(--muted);padding:6px 6px;border-radius:7px;cursor:pointer;font-size:12.5px;transition:all .15s;white-space:nowrap}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--surface2);color:var(--text);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 1px 3px rgba(0,0,0,.3)}
+.switch{display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none}
+.switch input{position:absolute;opacity:0;pointer-events:none}
+.switch .track{width:34px;height:20px;border-radius:999px;background:var(--line2);position:relative;transition:background .18s;flex:none}
+.switch .track::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#cfd6e4;transition:transform .18s}
+.switch input:checked+.track{background:var(--accent)}
+.switch input:checked+.track::after{transform:translateX(14px);background:#06121f}
+.switch input:focus-visible+.track{box-shadow:0 0 0 3px rgba(124,200,255,.35)}
+.btn-row{display:flex;gap:6px;flex-wrap:wrap}
+.btn-row .btn{flex:1}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.stat span{display:block;font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat b{display:block;font:500 14px var(--mono);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.stat.wide{grid-column:1/-1}
+.howto{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.howto li{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:13px}
+.howto .keys{flex:none;min-width:92px;display:flex;flex-wrap:wrap;gap:4px}
+kbd{font:11px var(--mono);color:var(--text);background:var(--surface2);border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.note{font-size:12px;color:var(--faint);margin:10px 0 0}
+.sep{height:1px;background:var(--line);margin:12px 0}
+@media (max-width:960px){
+  body{overflow:auto}
+  .app{height:auto;min-height:100vh;grid-template-rows:auto auto}
+  .topbar{flex-wrap:wrap;padding:10px 14px;gap:10px;position:sticky;top:0;z-index:10}
+  .title{order:3;flex-basis:100%}
+  .transport{margin-left:auto}
+  .layout{grid-template-columns:1fr}
+  .stage{height:62vh;min-height:380px}
+  .panel{border-left:0;border-top:1px solid var(--line);overflow:visible;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:start}
+}
+@media (max-width:520px){.transport .btn span{display:none}.fps{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+</style>
+
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="back" href="../index.html" aria-label="Back to dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Dashboard</a>
+    <div class="title"><h1>Fluid Simulation</h1><span class="chip">Particles &amp; Fluids</span><span class="chip engine">Custom SPH</span></div>
+    <div class="transport">
+      <button class="btn primary" id="btnStart" type="button" title="Start (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg><span>Start</span></button>
+      <button class="btn" id="btnPause" type="button" title="Pause (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg><span>Pause</span></button>
+      <button class="btn" id="btnReset" type="button" title="Reset (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg><span>Reset</span></button>
+    </div>
+    <div class="fps" id="fps">– fps</div>
+  </header>
+  <main class="layout">
+    <section class="stage" id="stage">
+      <canvas id="c" tabindex="0" aria-label="Fluid Simulation simulation canvas"></canvas>
+      <div class="hud" id="hud"></div>
+      <div class="paused-badge">Paused</div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="overlay" id="overlay"></div>
+    </section>
+    <aside class="panel">
+      <div class="card"><h2>About</h2><p class="desc">A smoothed-particle liquid using double density relaxation: neighbouring particles push apart under pressure, viscosity damps relative motion, and the surface is reconstructed from the density field. Pour, stir and tilt it.</p></div>
+      <div class="card"><h2>Parameters</h2><div id="controls"></div></div>
+      <div class="card"><h2>Live values</h2><div class="stats" id="stats"></div></div>
+      <div class="card"><h2>Controls</h2><ul class="howto">
+          <li><span class="keys"><kbd>Drag</kbd></span><span>Inject fluid (Inject mode) or stir / attract</span></li>
+          <li><span class="keys"><kbd>Right-drag</kbd></span><span>Stir the fluid in any mode</span></li>
+          <li><span class="keys"><kbd>←</kbd> <kbd>→</kbd></span><span>Tilt gravity</span></li>
+          <li><span class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span><span>Inject / Stir / Attract mode</span></li>
+          <li><span class="keys"><kbd>Space</kbd></span><span>Start / pause</span></li>
+          <li><span class="keys"><kbd>R</kbd></span><span>Reset the tank</span></li>
+        </ul></div>
+    </aside>
+  </main>
+</div>
+<script>
+/* Physics Playground shared runtime (inlined into every game so each file runs on its own). */
+const PG = (() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const listeners = [];
+  const observers = [];
+  let rafId = 0;
+
+  function on(target, type, fn, opts) {
+    target.addEventListener(type, fn, opts);
+    listeners.push([target, type, fn, opts]);
+    return fn;
+  }
+  function cleanup() {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+    for (const [t, ty, fn, o] of listeners) t.removeEventListener(ty, fn, o);
+    listeners.length = 0;
+    for (const o of observers) o.disconnect();
+    observers.length = 0;
+  }
+  window.addEventListener('pagehide', cleanup, { once: true });
+
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const palette = ['#7cc8ff', '#9d8cff', '#5ee0c4', '#f5c26b', '#ff8fa3', '#c4b5fd', '#67e8f9', '#fda47a'];
+  const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+
+  /* ---------- canvas ---------- */
+  function canvas(el, onResize) {
+    const ctx = el.getContext('2d');
+    const state = { ctx, w: 1, h: 1, dpr: 1, el };
+    let pending = false;
+    let ready = false;
+    function resize() {
+      pending = false;
+      const r = el.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.floor(r.width));
+      const h = Math.max(1, Math.floor(r.height));
+      if (w === state.w && h === state.h && dpr === state.dpr && el.width === Math.floor(w * dpr)) return;
+      state.w = w; state.h = h; state.dpr = dpr;
+      el.width = Math.floor(w * dpr);
+      el.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (onResize && ready) onResize(w, h);
+    }
+    const ro = new ResizeObserver(() => {
+      if (!pending) { pending = true; requestAnimationFrame(resize); }
+    });
+    ro.observe(el.parentElement);
+    observers.push(ro);
+    on(window, 'resize', () => { if (!pending) { pending = true; requestAnimationFrame(resize); } });
+    state.w = 0; // force first resize (game state is not initialised yet, so no callback)
+    resize();
+    ready = true;
+    state.resize = resize;
+    return state;
+  }
+
+  /* ---------- pointer ---------- */
+  function pointer(el, h) {
+    const p = { x: 0, y: 0, down: false, button: 0, vx: 0, vy: 0, inside: false, shift: false };
+    let lastT = 0;
+    function pos(e) {
+      const r = el.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+    on(el, 'pointerdown', (e) => {
+      const q = pos(e);
+      p.x = q.x; p.y = q.y; p.vx = p.vy = 0; p.down = true; p.button = e.button; p.shift = e.shiftKey;
+      lastT = performance.now();
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      el.focus({ preventScroll: true });
+      if (h.down) h.down(p, e);
+      e.preventDefault();
+    });
+    on(el, 'pointermove', (e) => {
+      const q = pos(e);
+      const now = performance.now();
+      const dt = Math.max(1, now - lastT) / 1000;
+      const nvx = (q.x - p.x) / dt, nvy = (q.y - p.y) / dt;
+      p.vx = lerp(p.vx, nvx, 0.5); p.vy = lerp(p.vy, nvy, 0.5);
+      lastT = now;
+      p.x = q.x; p.y = q.y; p.inside = true; p.shift = e.shiftKey;
+      if (h.move) h.move(p, e);
+    });
+    const up = (e) => {
+      if (!p.down) return;
+      p.down = false;
+      try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (h.up) h.up(p, e);
+    };
+    on(el, 'pointerup', up);
+    on(el, 'pointercancel', up);
+    on(el, 'pointerleave', () => { p.inside = false; });
+    on(el, 'contextmenu', (e) => e.preventDefault());
+    if (h.wheel) on(el, 'wheel', (e) => { e.preventDefault(); const q = pos(e); h.wheel(e.deltaY, q, e); }, { passive: false });
+    return p;
+  }
+
+  /* ---------- UI builders ---------- */
+  let uid = 0;
+  function fmtNum(v, digits) { return Number(v).toFixed(digits); }
+  function setFill(input) {
+    const p = ((input.value - input.min) / (input.max - input.min)) * 100;
+    input.style.setProperty('--p', p + '%');
+  }
+  function slider(parent, o) {
+    const id = 'ctl' + ++uid;
+    const digits = o.digits != null ? o.digits : (String(o.step).split('.')[1] || '').length;
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<div class="ctl-row"><label for="${id}">${o.label}</label><output for="${id}"></output></div>
+      <input type="range" id="${id}" min="${o.min}" max="${o.max}" step="${o.step}" value="${o.value}">`;
+    parent.appendChild(wrap);
+    const input = wrap.querySelector('input');
+    const out = wrap.querySelector('output');
+    const fmt = o.format || ((v) => fmtNum(v, digits) + (o.unit ? ' ' + o.unit : ''));
+    const api = {
+      el: wrap, input,
+      get value() { return parseFloat(input.value); },
+      set(v, fire) { input.value = v; setFill(input); out.textContent = fmt(parseFloat(input.value)); if (fire && o.onInput) o.onInput(api.value); },
+      disable(d) { input.disabled = !!d; },
+    };
+    on(input, 'input', () => { setFill(input); out.textContent = fmt(api.value); if (o.onInput) o.onInput(api.value); });
+    if (o.onChange) on(input, 'change', () => o.onChange(api.value));
+    api.set(o.value);
+    return api;
+  }
+  function segmented(parent, o) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = (o.label ? `<div class="ctl-row"><span class="lbl">${o.label}</span></div>` : '') + '<div class="seg" role="radiogroup"></div>';
+    const seg = wrap.querySelector('.seg');
+    if (o.label) seg.setAttribute('aria-label', o.label);
+    let value = o.value;
+    const btns = o.options.map((opt) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = opt.label;
+      b.setAttribute('role', 'radio');
+      b.dataset.value = opt.value;
+      on(b, 'click', () => { api.set(opt.value, true); });
+      seg.appendChild(b);
+      return b;
+    });
+    const api = {
+      el: wrap,
+      get value() { return value; },
+      set(v, fire) {
+        value = v;
+        btns.forEach((b) => { const onb = b.dataset.value === String(v); b.classList.toggle('on', onb); b.setAttribute('aria-checked', onb); });
+        if (fire && o.onChange) o.onChange(v);
+      },
+    };
+    api.set(value);
+    parent.appendChild(wrap);
+    return api;
+  }
+  function toggle(parent, o) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<label class="switch"><span>${o.label}</span><input type="checkbox"${o.value ? ' checked' : ''}><span class="track"></span></label>`;
+    const input = wrap.querySelector('input');
+    on(input, 'change', () => o.onChange && o.onChange(input.checked));
+    parent.appendChild(wrap);
+    return { el: wrap, get value() { return input.checked; }, set(v) { input.checked = !!v; } };
+  }
+  function buttons(parent, list) {
+    const row = document.createElement('div');
+    row.className = 'ctl btn-row';
+    const out = list.map((b) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'btn sm' + (b.primary ? ' primary' : '');
+      el.textContent = b.label;
+      if (b.title) el.title = b.title;
+      on(el, 'click', b.onClick);
+      row.appendChild(el);
+      return el;
+    });
+    parent.appendChild(row);
+    return out;
+  }
+  function section(title, parent = $('#controls')) {
+    const h = document.createElement('div');
+    if (title) {
+      h.innerHTML = `<div class="sep"></div><h2 style="font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 10px">${title}</h2>`;
+      if (!parent.children.length) h.firstChild.remove();
+    }
+    parent.appendChild(h);
+    return h;
+  }
+
+  /* ---------- stats ---------- */
+  const statEls = new Map();
+  const statVals = new Map();
+  function stat(key, label, wide) {
+    const grid = $('#stats');
+    const d = document.createElement('div');
+    d.className = 'stat' + (wide ? ' wide' : '');
+    d.innerHTML = `<span>${label}</span><b>–</b>`;
+    grid.appendChild(d);
+    statEls.set(key, d.querySelector('b'));
+  }
+  function setStat(key, v) { statVals.set(key, v); }
+  function flushStats() {
+    for (const [k, v] of statVals) {
+      const el = statEls.get(k);
+      if (el && el.textContent !== String(v)) el.textContent = v;
+    }
+  }
+
+  let toastTimer = 0;
+  function toast(msg, ms = 1800) {
+    const t = $('#toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+  }
+  function overlay(title, text, btnLabel, onClick) {
+    const o = $('#overlay');
+    o.innerHTML = `<div class="box"><h3></h3><p></p>${btnLabel ? '<button class="btn primary" type="button"></button>' : ''}</div>`;
+    o.querySelector('h3').textContent = title;
+    o.querySelector('p').textContent = text;
+    if (btnLabel) {
+      const b = o.querySelector('button');
+      b.textContent = btnLabel;
+      b.addEventListener('click', () => { hideOverlay(); onClick && onClick(); }, { once: true });
+    }
+    o.classList.add('show');
+  }
+  function hideOverlay() { const o = $('#overlay'); o.classList.remove('show'); }
+
+  function requireMatter() {
+    if (window.Matter && window.Matter.Engine) return true;
+    overlay('Physics engine unavailable', 'Matter.js could not be loaded from the CDN. Check your internet connection and reload the page.', 'Reload', () => location.reload());
+    document.querySelectorAll('.transport .btn').forEach((b) => (b.disabled = true));
+    return false;
+  }
+
+  /* ---------- game loop ---------- */
+  function game(g) {
+    const dt = g.dt || 1 / 60;
+    const maxSteps = g.maxSteps || 4;
+    let running = true, acc = 0, last = performance.now();
+    let frames = 0, fpsT = last, statT = 0;
+    const startBtn = $('#btnStart'), pauseBtn = $('#btnPause'), resetBtn = $('#btnReset');
+    const app = $('.app');
+    function sync() {
+      startBtn.disabled = running;
+      pauseBtn.disabled = !running;
+      app.classList.toggle('paused', !running);
+    }
+    const api = {
+      get running() { return running; },
+      start() { running = true; last = performance.now(); acc = 0; sync(); },
+      pause() { running = false; sync(); },
+      toggle() { running ? api.pause() : api.start(); },
+      reset() { acc = 0; g.reset && g.reset(); flushStats(); },
+      dt,
+    };
+    on(startBtn, 'click', api.start);
+    on(pauseBtn, 'click', api.pause);
+    on(resetBtn, 'click', api.reset);
+    on(window, 'keydown', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (g.keys && g.keys[e.code]) { g.keys[e.code](e); e.preventDefault(); return; }
+      if (e.code === 'Space') { api.toggle(); e.preventDefault(); }
+      else if (e.code === 'KeyR') { api.reset(); e.preventDefault(); }
+    });
+    function frame(now) {
+      rafId = requestAnimationFrame(frame);
+      let el = (now - last) / 1000;
+      last = now;
+      if (el > 0.1) el = 0.1;
+      if (running) {
+        acc += el;
+        let n = 0;
+        while (acc >= dt && n < maxSteps) { g.update(dt); acc -= dt; n++; }
+        if (n === maxSteps && acc > dt) acc = 0; // drop time instead of spiralling
+      }
+      g.render(running ? acc / dt : 0);
+      frames++;
+      if (now - fpsT >= 500) {
+        const fps = Math.round((frames * 1000) / (now - fpsT));
+        $('#fps').textContent = fps + ' fps';
+        frames = 0; fpsT = now;
+      }
+      if (now - statT > 120) { statT = now; if (g.stats) g.stats(); flushStats(); }
+    }
+    sync();
+    if (g.init) g.init(api);
+    rafId = requestAnimationFrame(frame);
+    window.__game = api; // exposed for automated testing
+    return api;
+  }
+
+  return { $, on, clamp, lerp, rand, pick, palette, canvas, pointer, slider, segmented, toggle, buttons, section, stat, setStat, toast, overlay, hideOverlay, requireMatter, game, cleanup };
+})();
+
+</script>
+
+<script>
+(() => {
+'use strict';
+/* Particle-based liquid: double density relaxation (Clavet, Beaudoin & Poulin 2005).
+   Units: px and simulation steps (SUB steps per 1/60 s frame). */
+const cv = PG.canvas(PG.$('#c'), onResize);
+const ctx = cv.ctx;
+const MAXP = 3200, SUB = 3, HR = 18;             // interaction radius (px)
+let amount = 2400, gravity = 1, tilt = 0, viscosity = 0.12, restDensity = 2.6, stiffness = 0.8, nearStiffness = 1.5;
+let mode = 'inject', view = 'liquid';
+const x = new Float32Array(MAXP), y = new Float32Array(MAXP), px = new Float32Array(MAXP), py = new Float32Array(MAXP);
+const vx = new Float32Array(MAXP), vy = new Float32Array(MAXP), rho = new Float32Array(MAXP), rhoN = new Float32Array(MAXP);
+let n = 0;
+let pairs = new Int32Array(1 << 17), pairQ = new Float32Array(1 << 16), pairCount = 0;
+let gw = 1, gh = 1, cellStart = new Int32Array(1), cellNext = new Int32Array(MAXP);
+const G0 = 0.055; // px/step^2 at gravity 1×
+
+function fill(N) {
+  n = 0;
+  const s = HR * 0.42;
+  const cols = Math.max(4, Math.floor((cv.w * 0.42) / s));
+  for (let i = 0; i < N && n < MAXP; i++) {
+    const c = i % cols, r = Math.floor(i / cols);
+    const xx = 12 + c * s + (r % 2) * s * 0.5, yy = cv.h - 12 - r * s;
+    if (yy < 12) break;
+    add(xx + (Math.random() - 0.5) * 0.5, yy, 0, 0);
+  }
+}
+function add(xx, yy, vvx, vvy) {
+  if (n >= MAXP) return false;
+  x[n] = xx; y[n] = yy; px[n] = xx - vvx; py[n] = yy - vvy; vx[n] = vvx; vy[n] = vvy; n++;
+  return true;
+}
+let lastW = 0, lastH = 0;
+function onResize(w, h) {
+  // rescale the fluid into the new tank instead of clamping (avoids a violent splash on resize)
+  if (lastW && lastH) {
+    const sx = w / lastW, sy = Math.min(1, h / lastH);
+    for (let i = 0; i < n; i++) {
+      x[i] = PG.clamp(x[i] * sx, 4, w - 4); y[i] = PG.clamp(h - (lastH - y[i]) * sy, 4, h - 4);
+      px[i] = x[i] - vx[i]; py[i] = y[i] - vy[i];
+    }
+  }
+  lastW = w; lastH = h;
+}
+
+/* ---------- neighbour search ---------- */
+function buildPairs() {
+  gw = Math.max(1, Math.ceil(cv.w / HR) + 1); gh = Math.max(1, Math.ceil(cv.h / HR) + 1);
+  if (cellStart.length < gw * gh) cellStart = new Int32Array(gw * gh);
+  cellStart.fill(-1, 0, gw * gh);
+  for (let i = 0; i < n; i++) {
+    const cx = PG.clamp((x[i] / HR) | 0, 0, gw - 1), cy = PG.clamp((y[i] / HR) | 0, 0, gh - 1);
+    const c = cy * gw + cx; cellNext[i] = cellStart[c]; cellStart[c] = i;
+  }
+  pairCount = 0;
+  const R2 = HR * HR;
+  for (let i = 0; i < n; i++) {
+    const cx = PG.clamp((x[i] / HR) | 0, 0, gw - 1), cy = PG.clamp((y[i] / HR) | 0, 0, gh - 1);
+    for (let oy = -1; oy <= 1; oy++) {
+      const yy = cy + oy; if (yy < 0 || yy >= gh) continue;
+      for (let ox = -1; ox <= 1; ox++) {
+        const xx = cx + ox; if (xx < 0 || xx >= gw) continue;
+        for (let j = cellStart[yy * gw + xx]; j !== -1; j = cellNext[j]) {
+          if (j <= i) continue;
+          const dx = x[j] - x[i], dy = y[j] - y[i];
+          if (dx * dx + dy * dy < R2) {
+            if (pairCount * 2 + 2 > pairs.length) { const np = new Int32Array(pairs.length * 2); np.set(pairs); pairs = np; pairQ = new Float32Array(pairs.length / 2); }
+            pairs[pairCount * 2] = i; pairs[pairCount * 2 + 1] = j; pairCount++;
+          }
+        }
+      }
+    }
+  }
+}
+
+/* ---------- simulation step ---------- */
+function step() {
+  const gx = Math.sin(tilt) * G0 * gravity, gy = Math.cos(tilt) * G0 * gravity;
+  for (let i = 0; i < n; i++) { vx[i] += gx; vy[i] += gy; }
+  applyMouse();
+  buildPairs();
+  // viscosity impulses (linear + quadratic)
+  if (viscosity > 0) {
+    const sigma = viscosity, beta = viscosity * 0.6;
+    for (let k = 0; k < pairCount; k++) {
+      const i = pairs[2 * k], j = pairs[2 * k + 1];
+      let dx = x[j] - x[i], dy = y[j] - y[i];
+      const d = Math.sqrt(dx * dx + dy * dy); if (d < 1e-5) continue;
+      dx /= d; dy /= d;
+      const q = d / HR;
+      const u = (vx[i] - vx[j]) * dx + (vy[i] - vy[j]) * dy;
+      if (u > 0) {
+        const I = Math.min(u * 0.5, (1 - q) * (sigma * u + beta * u * u) * 0.5); // never reverse the relative velocity
+        vx[i] -= I * dx; vy[i] -= I * dy; vx[j] += I * dx; vy[j] += I * dy;
+      }
+    }
+  }
+  // advance to predicted positions
+  for (let i = 0; i < n; i++) {
+    px[i] = x[i]; py[i] = y[i];
+    x[i] += vx[i]; y[i] += vy[i];
+  }
+  // double density relaxation
+  rho.fill(0, 0, n); rhoN.fill(0, 0, n);
+  for (let k = 0; k < pairCount; k++) {
+    const i = pairs[2 * k], j = pairs[2 * k + 1];
+    const dx = x[j] - x[i], dy = y[j] - y[i];
+    const q = Math.sqrt(dx * dx + dy * dy) / HR;
+    pairQ[k] = q;
+    if (q >= 1) continue;
+    const a = 1 - q, a2 = a * a, a3 = a2 * a;
+    rho[i] += a2; rho[j] += a2; rhoN[i] += a3; rhoN[j] += a3;
+  }
+  for (let k = 0; k < pairCount; k++) {
+    const q = pairQ[k]; if (q >= 1 || q < 1e-6) continue;
+    const i = pairs[2 * k], j = pairs[2 * k + 1];
+    const P = stiffness * (rho[i] + rho[j] - 2 * restDensity) * 0.5;
+    const Pn = nearStiffness * (rhoN[i] + rhoN[j]) * 0.5;
+    const a = 1 - q;
+    let D = (P * a + Pn * a * a) * 0.5;
+    if (D > HR * 0.25) D = HR * 0.25; else if (D < -HR * 0.25) D = -HR * 0.25;
+    const ddx = x[j] - x[i], ddy = y[j] - y[i], d = Math.sqrt(ddx * ddx + ddy * ddy);
+    if (d < 1e-6) continue;
+    const ux = ddx / d, uy = ddy / d;
+    x[i] -= D * ux; y[i] -= D * uy; x[j] += D * ux; y[j] += D * uy;
+  }
+  // container walls
+  const W = cv.w - 3, Hh = cv.h - 3;
+  for (let i = 0; i < n; i++) {
+    if (x[i] < 3) { x[i] = 3 + Math.random() * 0.01; } else if (x[i] > W) { x[i] = W - Math.random() * 0.01; }
+    if (y[i] < 3) { y[i] = 3; } else if (y[i] > Hh) { y[i] = Hh - Math.random() * 0.01; px[i] = PG.lerp(px[i], x[i], 0.3); }
+  }
+  // new velocities from positional change
+  const vmax = HR * 0.45;
+  for (let i = 0; i < n; i++) {
+    let ux = x[i] - px[i], uy = y[i] - py[i];
+    const s = ux * ux + uy * uy;
+    if (s > vmax * vmax) { const f = vmax / Math.sqrt(s); ux *= f; uy *= f; }
+    vx[i] = ux; vy[i] = uy;
+  }
+}
+
+/* ---------- mouse ---------- */
+const ptr = PG.pointer(cv.el, {});
+ptr.x = -9999;
+let injectAcc = 0, limitWarned = false;
+function applyMouse() {
+  if (!ptr.down) return;
+  const m = ptr.button === 2 ? 'stir' : mode;
+  const pvx = PG.clamp(ptr.vx / (60 * SUB), -HR * 0.4, HR * 0.4), pvy = PG.clamp(ptr.vy / (60 * SUB), -HR * 0.4, HR * 0.4);
+  if (m === 'inject') {
+    injectAcc += 2.2;
+    while (injectAcc >= 1) {
+      injectAcc -= 1;
+      const a = Math.random() * Math.PI * 2, r = Math.random() * HR * 0.8;
+      if (!add(ptr.x + Math.cos(a) * r, ptr.y + Math.sin(a) * r, pvx * 0.6, pvy * 0.6 + 0.3)) {
+        if (!limitWarned) { PG.toast(`Particle limit reached (${MAXP})`); limitWarned = true; }
+        break;
+      }
+    }
+    return;
+  }
+  const R = 70, R2 = R * R;
+  for (let i = 0; i < n; i++) {
+    const dx = ptr.x - x[i], dy = ptr.y - y[i], d2 = dx * dx + dy * dy;
+    if (d2 > R2) continue;
+    const d = Math.sqrt(d2) + 1e-6, w = 1 - d / R;
+    if (m === 'stir') { vx[i] += (pvx - vx[i]) * 0.25 * w; vy[i] += (pvy - vy[i]) * 0.25 * w; }
+    else { vx[i] += (dx / d) * 0.35 * w; vy[i] += (dy / d) * 0.35 * w; }
+  }
+}
+
+/* ---------- UI ---------- */
+const C = PG.$('#controls');
+const modeSeg = PG.segmented(C, { label: 'Mouse tool', value: mode,
+  options: [{ value: 'inject', label: 'Inject' }, { value: 'stir', label: 'Stir' }, { value: 'attract', label: 'Attract' }],
+  onChange: (v) => (mode = v) });
+PG.slider(C, { label: 'Viscosity', min: 0, max: 1, step: 0.01, value: viscosity, onInput: (v) => (viscosity = v) });
+PG.slider(C, { label: 'Rest density', min: 1.5, max: 4.5, step: 0.1, value: restDensity, onInput: (v) => (restDensity = v) });
+PG.slider(C, { label: 'Pressure stiffness', min: 0.1, max: 2.5, step: 0.05, value: stiffness, digits: 2, onInput: (v) => (stiffness = v) });
+PG.slider(C, { label: 'Surface tension (near pressure)', min: 0.3, max: 4, step: 0.05, value: nearStiffness, digits: 2, onInput: (v) => (nearStiffness = v) });
+PG.slider(C, { label: 'Gravity', min: 0, max: 2.5, step: 0.05, value: gravity, unit: '×', digits: 2, onInput: (v) => (gravity = v) });
+const tiltS = PG.slider(C, { label: 'Gravity tilt', min: -45, max: 45, step: 1, value: 0, unit: '°', onInput: (v) => (tilt = (v * Math.PI) / 180) });
+const s2 = PG.section('Tank');
+PG.slider(s2, { label: 'Fluid amount on reset', min: 300, max: 3000, step: 50, value: amount, onInput: (v) => (amount = v) });
+PG.segmented(s2, { label: 'Render as', value: view, options: [{ value: 'liquid', label: 'Liquid surface' }, { value: 'particles', label: 'Particles' }], onChange: (v) => (view = v) });
+PG.buttons(s2, [{ label: 'Drain half', onClick: () => { n = Math.floor(n / 2); limitWarned = false; } }, { label: 'Wave', onClick: () => { for (let i = 0; i < n; i++) vx[i] += x[i] < cv.w / 2 ? 2.5 : -2.5; } }]);
+['n:Particles', 'avgRho:Mean density', 'speed:Max speed', 'pairs:Neighbour pairs'].forEach((s) => { const [k, l] = s.split(':'); PG.stat(k, l); });
+
+/* ---------- render ---------- */
+const CELL = 4;
+const off = document.createElement('canvas'), octx = off.getContext('2d');
+let field = new Float32Array(1), speedF = new Float32Array(1), img = null;
+function renderLiquid() {
+  const fw = Math.ceil(cv.w / CELL) + 1, fh = Math.ceil(cv.h / CELL) + 1;
+  if (off.width !== fw || off.height !== fh) { off.width = fw; off.height = fh; img = octx.createImageData(fw, fh); field = new Float32Array(fw * fh); speedF = new Float32Array(fw * fh); }
+  field.fill(0); speedF.fill(0);
+  const RR = 9 / CELL, RR2 = RR * RR, ri = Math.ceil(RR);
+  for (let i = 0; i < n; i++) {
+    const fx = x[i] / CELL, fy = y[i] / CELL, cx = fx | 0, cy = fy | 0;
+    const s = Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i]);
+    for (let yy = cy - ri; yy <= cy + ri + 1; yy++) {
+      if (yy < 0 || yy >= fh) continue;
+      const dy = yy - fy;
+      for (let xx = cx - ri; xx <= cx + ri + 1; xx++) {
+        if (xx < 0 || xx >= fw) continue;
+        const dx = xx - fx, d2 = (dx * dx + dy * dy) / RR2;
+        if (d2 >= 1) continue;
+        const w = (1 - d2) * (1 - d2);
+        const k = yy * fw + xx; field[k] += w; speedF[k] += w * s;
+      }
+    }
+  }
+  const data = img.data;
+  for (let k = 0, p = 0; k < field.length; k++, p += 4) {
+    const f = field[k];
+    if (f < 0.35) { data[p + 3] = 0; continue; }
+    const a = Math.min(1, (f - 0.35) / 0.35);
+    const sp = Math.min(1, speedF[k] / f / 4.5);
+    const depth = Math.min(1, f / 3.5);
+    const rim = f < 0.9 ? 1 - (f - 0.35) / 0.55 : 0;
+    data[p] = 30 + sp * 150 + rim * 90 - depth * 18;
+    data[p + 1] = 110 + sp * 120 + rim * 90 - depth * 30;
+    data[p + 2] = 215 + sp * 40 + rim * 20 - depth * 20;
+    data[p + 3] = a * 235;
+  }
+  octx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(off, 0, 0, fw * CELL, fh * CELL);
+}
+function renderParticles() {
+  for (let b = 0; b < 4; b++) {
+    ctx.fillStyle = ['#2f6fd6', '#4aa3f0', '#7cd6ff', '#e6f7ff'][b];
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const s = Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i]);
+      if (Math.min(3, (s / 1.6) | 0) !== b) continue;
+      ctx.moveTo(x[i] + 2.6, y[i]); ctx.arc(x[i], y[i], 2.6, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+}
+function render() {
+  const g = ctx.createLinearGradient(0, 0, 0, cv.h);
+  g.addColorStop(0, '#0b0f17'); g.addColorStop(1, '#0e1420');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, cv.w, cv.h);
+  // tank walls & gravity indicator
+  ctx.strokeStyle = 'rgba(124,200,255,.12)'; ctx.lineWidth = 2; ctx.strokeRect(1, 1, cv.w - 2, cv.h - 2);
+  view === 'liquid' ? renderLiquid() : renderParticles();
+  const cx = cv.w - 44, cy = 44;
+  ctx.strokeStyle = 'rgba(231,234,240,.35)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(cx, cy, 20, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#7cc8ff'; ctx.beginPath(); ctx.moveTo(cx, cy);
+  const gl = 14 * Math.min(1, gravity);
+  ctx.lineTo(cx + Math.sin(tilt) * gl, cy + Math.cos(tilt) * gl); ctx.stroke();
+  if (ptr.inside && !ptr.down) {
+    ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.setLineDash([3, 5]);
+    ctx.beginPath(); ctx.arc(ptr.x, ptr.y, mode === 'inject' ? HR * 0.8 : 70, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+  }
+}
+function stats() {
+  let r = 0, ms = 0;
+  for (let i = 0; i < n; i++) { r += rho[i]; const s = vx[i] * vx[i] + vy[i] * vy[i]; if (s > ms) ms = s; }
+  PG.setStat('n', n + ' / ' + MAXP);
+  PG.setStat('avgRho', (n ? r / n : 0).toFixed(2) + ' / ' + restDensity.toFixed(1));
+  PG.setStat('speed', (Math.sqrt(ms) * 60 * SUB).toFixed(0) + ' px/s');
+  PG.setStat('pairs', pairCount);
+}
+function update() { for (let s = 0; s < SUB; s++) step(); }
+function nudgeTilt(d) { tiltS.set(PG.clamp(tiltS.value + d, -45, 45), true); }
+
+PG.game({
+  update, render, stats,
+  reset: () => { fill(amount); limitWarned = false; tiltS.set(0, true); },
+  init: () => { lastW = cv.w; lastH = cv.h; fill(amount); },
+  keys: {
+    ArrowLeft: () => nudgeTilt(-5), ArrowRight: () => nudgeTilt(5),
+    Digit1: () => modeSeg.set('inject', true), Digit2: () => modeSeg.set('stir', true), Digit3: () => modeSeg.set('attract', true),
+  },
+});
+window.__sim = { get n() { return n; }, x, y, vx, vy, rho, step, get pairs() { return pairCount; } };
+})();
+
+</script>
+</body>
+</html>

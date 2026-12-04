@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gravity Simulator · Physics Playground</title>
+<meta name="description" content="Newtonian N-body gravity with orbits, slingshots and trails.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%237cc8ff'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#090b10;--bg2:#0d1017;--surface:#12161f;--surface2:#181d28;--line:#232a37;--line2:#2e3646;
+  --text:#e7eaf0;--muted:#939bb0;--faint:#5f687c;
+  --accent:#7cc8ff;--accent-2:#9d8cff;--accent-soft:rgba(124,200,255,.14);
+  --ok:#5ee0a0;--warn:#f5c26b;--danger:#ff7a85;
+  --radius:14px;--radius-sm:9px;
+  --font:"Inter","SF Pro Text","Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --mono:"JetBrains Mono","SF Mono","Cascadia Code",ui-monospace,Menlo,Consolas,monospace;
+  --panel-w:330px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(1200px 600px at 80% -10%,rgba(124,200,255,.06),transparent 60%),radial-gradient(900px 500px at -10% 110%,rgba(157,140,255,.05),transparent 60%),var(--bg);
+  color:var(--text);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
+a{color:inherit}
+button,input,select{font:inherit;color:inherit}
+.app{display:grid;grid-template-rows:60px 1fr;height:100vh;height:100dvh}
+.topbar{display:flex;align-items:center;gap:16px;padding:0 18px;border-bottom:1px solid var(--line);background:rgba(13,16,23,.82);backdrop-filter:blur(10px);min-width:0}
+.back{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--muted);padding:7px 12px 7px 9px;border-radius:999px;border:1px solid var(--line);transition:all .18s ease;white-space:nowrap;font-size:13px}
+.back:hover{color:var(--text);border-color:var(--line2);background:var(--surface)}
+.back svg{width:16px;height:16px}
+.title{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.title h1{font-size:16px;font-weight:600;margin:0;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);padding:3px 9px;border-radius:999px;white-space:nowrap}
+.chip.engine{color:var(--muted);background:var(--surface2)}
+.transport{display:flex;gap:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 14px;border-radius:10px;border:1px solid var(--line2);background:var(--surface);cursor:pointer;transition:background .15s,border-color .15s,opacity .15s,transform .08s;font-size:13px;font-weight:500;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--surface2);border-color:#3a4357}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.38;cursor:default}
+.btn.primary{background:linear-gradient(180deg,#8fd2ff,#62b4f2);border-color:transparent;color:#06121f}
+.btn.primary:hover:not(:disabled){background:linear-gradient(180deg,#a3dbff,#72bdf5)}
+.btn svg{width:14px;height:14px}
+.btn.sm{height:30px;padding:0 11px;font-size:12.5px}
+.btn.block{width:100%}
+.fps{font:12px var(--mono);color:var(--faint);min-width:54px;text-align:right}
+.layout{display:grid;grid-template-columns:1fr var(--panel-w);min-height:0}
+.stage{position:relative;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 0%,#111723 0%,#0a0d13 70%)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.hud{position:absolute;left:14px;top:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none;max-width:calc(100% - 28px)}
+.hud .pill{font:12px var(--mono);color:var(--muted);background:rgba(13,16,23,.72);border:1px solid var(--line);border-radius:999px;padding:4px 10px;backdrop-filter:blur(6px)}
+.hud .pill b{color:var(--text);font-weight:500}
+.paused-badge{position:absolute;right:14px;top:12px;font:600 11px var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--warn);background:rgba(245,194,107,.1);border:1px solid rgba(245,194,107,.28);padding:4px 10px;border-radius:999px;opacity:0;transform:translateY(-4px);transition:all .2s;pointer-events:none}
+.paused .paused-badge{opacity:1;transform:none}
+.toast{position:absolute;left:50%;bottom:22px;transform:translate(-50%,12px);background:rgba(20,24,33,.94);border:1px solid var(--line2);padding:9px 16px;border-radius:12px;font-size:13px;opacity:0;transition:all .25s ease;pointer-events:none;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(9,11,16,.7);backdrop-filter:blur(4px);z-index:5}
+.overlay.show{display:flex}
+.overlay .box{background:var(--surface);border:1px solid var(--line2);border-radius:18px;padding:26px 28px;max-width:380px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.overlay h3{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
+.overlay p{margin:0 0 16px;color:var(--muted)}
+.panel{border-left:1px solid var(--line);background:var(--bg2);overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 14px 15px}
+.card h2{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 12px}
+.desc{margin:0;color:var(--muted);font-size:13.5px}
+.ctl{margin-bottom:13px}
+.ctl:last-child{margin-bottom:0}
+.ctl-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;gap:8px}
+.ctl label,.ctl .lbl{font-size:13px;color:var(--text)}
+.ctl output{font:12px var(--mono);color:var(--accent)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;cursor:pointer;margin:0;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line2) var(--p))}
+input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line2) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#eaf6ff;border:3px solid var(--accent);margin-top:-6px;box-shadow:0 0 0 4px rgba(124,200,255,.12);transition:box-shadow .15s}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#eaf6ff;border:3px solid var(--accent)}
+input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(124,200,255,.18)}
+input[type=range]:focus-visible{outline:none}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(124,200,255,.35)}
+input[type=range]:disabled{opacity:.4;cursor:default}
+.seg{display:flex;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;color:var(--muted);padding:6px 6px;border-radius:7px;cursor:pointer;font-size:12.5px;transition:all .15s;white-space:nowrap}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--surface2);color:var(--text);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 1px 3px rgba(0,0,0,.3)}
+.switch{display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none}
+.switch input{position:absolute;opacity:0;pointer-events:none}
+.switch .track{width:34px;height:20px;border-radius:999px;background:var(--line2);position:relative;transition:background .18s;flex:none}
+.switch .track::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#cfd6e4;transition:transform .18s}
+.switch input:checked+.track{background:var(--accent)}
+.switch input:checked+.track::after{transform:translateX(14px);background:#06121f}
+.switch input:focus-visible+.track{box-shadow:0 0 0 3px rgba(124,200,255,.35)}
+.btn-row{display:flex;gap:6px;flex-wrap:wrap}
+.btn-row .btn{flex:1}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.stat span{display:block;font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat b{display:block;font:500 14px var(--mono);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.stat.wide{grid-column:1/-1}
+.howto{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.howto li{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:13px}
+.howto .keys{flex:none;min-width:92px;display:flex;flex-wrap:wrap;gap:4px}
+kbd{font:11px var(--mono);color:var(--text);background:var(--surface2);border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.note{font-size:12px;color:var(--faint);margin:10px 0 0}
+.sep{height:1px;background:var(--line);margin:12px 0}
+@media (max-width:960px){
+  body{overflow:auto}
+  .app{height:auto;min-height:100vh;grid-template-rows:auto auto}
+  .topbar{flex-wrap:wrap;padding:10px 14px;gap:10px;position:sticky;top:0;z-index:10}
+  .title{order:3;flex-basis:100%}
+  .transport{margin-left:auto}
+  .layout{grid-template-columns:1fr}
+  .stage{height:62vh;min-height:380px}
+  .panel{border-left:0;border-top:1px solid var(--line);overflow:visible;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:start}
+}
+@media (max-width:520px){.transport .btn span{display:none}.fps{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+</style>
+
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="back" href="../index.html" aria-label="Back to dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Dashboard</a>
+    <div class="title"><h1>Gravity Simulator</h1><span class="chip">Gravitation</span><span class="chip engine">Custom N-body</span></div>
+    <div class="transport">
+      <button class="btn primary" id="btnStart" type="button" title="Start (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg><span>Start</span></button>
+      <button class="btn" id="btnPause" type="button" title="Pause (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg><span>Pause</span></button>
+      <button class="btn" id="btnReset" type="button" title="Reset (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg><span>Reset</span></button>
+    </div>
+    <div class="fps" id="fps">– fps</div>
+  </header>
+  <main class="layout">
+    <section class="stage" id="stage">
+      <canvas id="c" tabindex="0" aria-label="Gravity Simulator simulation canvas"></canvas>
+      <div class="hud" id="hud"></div>
+      <div class="paused-badge">Paused</div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="overlay" id="overlay"></div>
+    </section>
+    <aside class="panel">
+      <div class="card"><h2>About</h2><p class="desc">Every body attracts every other body with Newton's inverse-square law, integrated with a symplectic leapfrog scheme. Launch new bodies, change masses and watch orbits form, precess or get flung away.</p></div>
+      <div class="card"><h2>Parameters</h2><div id="controls"></div></div>
+      <div class="card"><h2>Live values</h2><div class="stats" id="stats"></div></div>
+      <div class="card"><h2>Controls</h2><ul class="howto">
+          <li><span class="keys"><kbd>Drag</kbd></span><span>Launch a body; drag direction and length set its velocity</span></li>
+          <li><span class="keys"><kbd>Click</kbd></span><span>Spawn a body on a circular orbit around the strongest attractor</span></li>
+          <li><span class="keys"><kbd>Click body</kbd></span><span>Select it, then edit its mass or speed</span></li>
+          <li><span class="keys"><kbd>Right-drag</kbd></span><span>Pan the view</span></li>
+          <li><span class="keys"><kbd>Wheel</kbd></span><span>Zoom in and out</span></li>
+          <li><span class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></span><span>Load a preset</span></li>
+          <li><span class="keys"><kbd>T</kbd></span><span>Toggle trails</span></li>
+          <li><span class="keys"><kbd>Delete</kbd></span><span>Remove the selected body</span></li>
+          <li><span class="keys"><kbd>Space</kbd></span><span>Start / pause</span></li>
+          <li><span class="keys"><kbd>R</kbd></span><span>Reset preset</span></li>
+        </ul></div>
+    </aside>
+  </main>
+</div>
+<script>
+/* Physics Playground shared runtime (inlined into every game so each file runs on its own). */
+const PG = (() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const listeners = [];
+  const observers = [];
+  let rafId = 0;
+
+  function on(target, type, fn, opts) {
+    target.addEventListener(type, fn, opts);
+    listeners.push([target, type, fn, opts]);
+    return fn;
+  }
+  function cleanup() {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+    for (const [t, ty, fn, o] of listeners) t.removeEventListener(ty, fn, o);
+    listeners.length = 0;
+    for (const o of observers) o.disconnect();
+    observers.length = 0;
+  }
+  window.addEventListener('pagehide', cleanup, { once: true });
+
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const palette = ['#7cc8ff', '#9d8cff', '#5ee0c4', '#f5c26b', '#ff8fa3', '#c4b5fd', '#67e8f9', '#fda47a'];
+  const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+
+  /* ---------- canvas ---------- */
+  function canvas(el, onResize) {
+    const ctx = el.getContext('2d');
+    const state = { ctx, w: 1, h: 1, dpr: 1, el };
+    let pending = false;
+    let ready = false;
+    function resize() {
+      pending = false;
+      const r = el.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.floor(r.width));
+      const h = Math.max(1, Math.floor(r.height));
+      if (w === state.w && h === state.h && dpr === state.dpr && el.width === Math.floor(w * dpr)) return;
+      state.w = w; state.h = h; state.dpr = dpr;
+      el.width = Math.floor(w * dpr);
+      el.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (onResize && ready) onResize(w, h);
+    }
+    const ro = new ResizeObserver(() => {
+      if (!pending) { pending = true; requestAnimationFrame(resize); }
+    });
+    ro.observe(el.parentElement);
+    observers.push(ro);
+    on(window, 'resize', () => { if (!pending) { pending = true; requestAnimationFrame(resize); } });
+    state.w = 0; // force first resize (game state is not initialised yet, so no callback)
+    resize();
+    ready = true;
+    state.resize = resize;
+    return state;
+  }
+
+  /* ---------- pointer ---------- */
+  function pointer(el, h) {
+    const p = { x: 0, y: 0, down: false, button: 0, vx: 0, vy: 0, inside: false, shift: false };
+    let lastT = 0;
+    function pos(e) {
+      const r = el.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+    on(el, 'pointerdown', (e) => {
+      const q = pos(e);
+      p.x = q.x; p.y = q.y; p.vx = p.vy = 0; p.down = true; p.button = e.button; p.shift = e.shiftKey;
+      lastT = performance.now();
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      el.focus({ preventScroll: true });
+      if (h.down) h.down(p, e);
+      e.preventDefault();
+    });
+    on(el, 'pointermove', (e) => {
+      const q = pos(e);
+      const now = performance.now();
+      const dt = Math.max(1, now - lastT) / 1000;
+      const nvx = (q.x - p.x) / dt, nvy = (q.y - p.y) / dt;
+      p.vx = lerp(p.vx, nvx, 0.5); p.vy = lerp(p.vy, nvy, 0.5);
+      lastT = now;
+      p.x = q.x; p.y = q.y; p.inside = true; p.shift = e.shiftKey;
+      if (h.move) h.move(p, e);
+    });
+    const up = (e) => {
+      if (!p.down) return;
+      p.down = false;
+      try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (h.up) h.up(p, e);
+    };
+    on(el, 'pointerup', up);
+    on(el, 'pointercancel', up);
+    on(el, 'pointerleave', () => { p.inside = false; });
+    on(el, 'contextmenu', (e) => e.preventDefault());
+    if (h.wheel) on(el, 'wheel', (e) => { e.preventDefault(); const q = pos(e); h.wheel(e.deltaY, q, e); }, { passive: false });
+    return p;
+  }
+
+  /* ---------- UI builders ---------- */
+  let uid = 0;
+  function fmtNum(v, digits) { return Number(v).toFixed(digits); }
+  function setFill(input) {
+    const p = ((input.value - input.min) / (input.max - input.min)) * 100;
+    input.style.setProperty('--p', p + '%');
+  }
+  function slider(parent, o) {
+    const id = 'ctl' + ++uid;
+    const digits = o.digits != null ? o.digits : (String(o.step).split('.')[1] || '').length;
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<div class="ctl-row"><label for="${id}">${o.label}</label><output for="${id}"></output></div>
+      <input type="range" id="${id}" min="${o.min}" max="${o.max}" step="${o.step}" value="${o.value}">`;
+    parent.appendChild(wrap);
+    const input = wrap.querySelector('input');
+    const out = wrap.querySelector('output');
+    const fmt = o.format || ((v) => fmtNum(v, digits) + (o.unit ? ' ' + o.unit : ''));
+    const api = {
+      el: wrap, input,
+      get value() { return parseFloat(input.value); },
+      set(v, fire) { input.value = v; setFill(input); out.textContent = fmt(parseFloat(input.value)); if (fire && o.onInput) o.onInput(api.value); },
+      disable(d) { input.disabled = !!d; },
+    };
+    on(input, 'input', () => { setFill(input); out.textContent = fmt(api.value); if (o.onInput) o.onInput(api.value); });
+    if (o.onChange) on(input, 'change', () => o.onChange(api.value));
+    api.set(o.value);
+    return api;
+  }
+  function segmented(parent, o) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = (o.label ? `<div class="ctl-row"><span class="lbl">${o.label}</span></div>` : '') + '<div class="seg" role="radiogroup"></div>';
+    const seg = wrap.querySelector('.seg');
+    if (o.label) seg.setAttribute('aria-label', o.label);
+    let value = o.value;
+    const btns = o.options.map((opt) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = opt.label;
+      b.setAttribute('role', 'radio');
+      b.dataset.value = opt.value;
+      on(b, 'click', () => { api.set(opt.value, true); });
+      seg.appendChild(b);
+      return b;
+    });
+    const api = {
+      el: wrap,
+      get value() { return value; },
+      set(v, fire) {
+        value = v;
+        btns.forEach((b) => { const onb = b.dataset.value === String(v); b.classList.toggle('on', onb); b.setAttribute('aria-checked', onb); });
+        if (fire && o.onChange) o.onChange(v);
+      },
+    };
+    api.set(value);
+    parent.appendChild(wrap);
+    return api;
+  }
+  function toggle(parent, o) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<label class="switch"><span>${o.label}</span><input type="checkbox"${o.value ? ' checked' : ''}><span class="track"></span></label>`;
+    const input = wrap.querySelector('input');
+    on(input, 'change', () => o.onChange && o.onChange(input.checked));
+    parent.appendChild(wrap);
+    return { el: wrap, get value() { return input.checked; }, set(v) { input.checked = !!v; } };
+  }
+  function buttons(parent, list) {
+    const row = document.createElement('div');
+    row.className = 'ctl btn-row';
+    const out = list.map((b) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'btn sm' + (b.primary ? ' primary' : '');
+      el.textContent = b.label;
+      if (b.title) el.title = b.title;
+      on(el, 'click', b.onClick);
+      row.appendChild(el);
+      return el;
+    });
+    parent.appendChild(row);
+    return out;
+  }
+  function section(title, parent = $('#controls')) {
+    const h = document.createElement('div');
+    if (title) {
+      h.innerHTML = `<div class="sep"></div><h2 style="font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 10px">${title}</h2>`;
+      if (!parent.children.length) h.firstChild.remove();
+    }
+    parent.appendChild(h);
+    return h;
+  }
+
+  /* ---------- stats ---------- */
+  const statEls = new Map();
+  const statVals = new Map();
+  function stat(key, label, wide) {
+    const grid = $('#stats');
+    const d = document.createElement('div');
+    d.className = 'stat' + (wide ? ' wide' : '');
+    d.innerHTML = `<span>${label}</span><b>–</b>`;
+    grid.appendChild(d);
+    statEls.set(key, d.querySelector('b'));
+  }
+  function setStat(key, v) { statVals.set(key, v); }
+  function flushStats() {
+    for (const [k, v] of statVals) {
+      const el = statEls.get(k);
+      if (el && el.textContent !== String(v)) el.textContent = v;
+    }
+  }
+
+  let toastTimer = 0;
+  function toast(msg, ms = 1800) {
+    const t = $('#toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+  }
+  function overlay(title, text, btnLabel, onClick) {
+    const o = $('#overlay');
+    o.innerHTML = `<div class="box"><h3></h3><p></p>${btnLabel ? '<button class="btn primary" type="button"></button>' : ''}</div>`;
+    o.querySelector('h3').textContent = title;
+    o.querySelector('p').textContent = text;
+    if (btnLabel) {
+      const b = o.querySelector('button');
+      b.textContent = btnLabel;
+      b.addEventListener('click', () => { hideOverlay(); onClick && onClick(); }, { once: true });
+    }
+    o.classList.add('show');
+  }
+  function hideOverlay() { const o = $('#overlay'); o.classList.remove('show'); }
+
+  function requireMatter() {
+    if (window.Matter && window.Matter.Engine) return true;
+    overlay('Physics engine unavailable', 'Matter.js could not be loaded from the CDN. Check your internet connection and reload the page.', 'Reload', () => location.reload());
+    document.querySelectorAll('.transport .btn').forEach((b) => (b.disabled = true));
+    return false;
+  }
+
+  /* ---------- game loop ---------- */
+  function game(g) {
+    const dt = g.dt || 1 / 60;
+    const maxSteps = g.maxSteps || 4;
+    let running = true, acc = 0, last = performance.now();
+    let frames = 0, fpsT = last, statT = 0;
+    const startBtn = $('#btnStart'), pauseBtn = $('#btnPause'), resetBtn = $('#btnReset');
+    const app = $('.app');
+    function sync() {
+      startBtn.disabled = running;
+      pauseBtn.disabled = !running;
+      app.classList.toggle('paused', !running);
+    }
+    const api = {
+      get running() { return running; },
+      start() { running = true; last = performance.now(); acc = 0; sync(); },
+      pause() { running = false; sync(); },
+      toggle() { running ? api.pause() : api.start(); },
+      reset() { acc = 0; g.reset && g.reset(); flushStats(); },
+      dt,
+    };
+    on(startBtn, 'click', api.start);
+    on(pauseBtn, 'click', api.pause);
+    on(resetBtn, 'click', api.reset);
+    on(window, 'keydown', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (g.keys && g.keys[e.code]) { g.keys[e.code](e); e.preventDefault(); return; }
+      if (e.code === 'Space') { api.toggle(); e.preventDefault(); }
+      else if (e.code === 'KeyR') { api.reset(); e.preventDefault(); }
+    });
+    function frame(now) {
+      rafId = requestAnimationFrame(frame);
+      let el = (now - last) / 1000;
+      last = now;
+      if (el > 0.1) el = 0.1;
+      if (running) {
+        acc += el;
+        let n = 0;
+        while (acc >= dt && n < maxSteps) { g.update(dt); acc -= dt; n++; }
+        if (n === maxSteps && acc > dt) acc = 0; // drop time instead of spiralling
+      }
+      g.render(running ? acc / dt : 0);
+      frames++;
+      if (now - fpsT >= 500) {
+        const fps = Math.round((frames * 1000) / (now - fpsT));
+        $('#fps').textContent = fps + ' fps';
+        frames = 0; fpsT = now;
+      }
+      if (now - statT > 120) { statT = now; if (g.stats) g.stats(); flushStats(); }
+    }
+    sync();
+    if (g.init) g.init(api);
+    rafId = requestAnimationFrame(frame);
+    window.__game = api; // exposed for automated testing
+    return api;
+  }
+
+  return { $, on, clamp, lerp, rand, pick, palette, canvas, pointer, slider, segmented, toggle, buttons, section, stat, setStat, toast, overlay, hideOverlay, requireMatter, game, cleanup };
+})();
+
+</script>
+
+<script>
+(() => {
+'use strict';
+const cv = PG.canvas(PG.$('#c'), onResize);
+const ctx = cv.ctx;
+const MAX_BODIES = 80, EPS = 4, H = 0.05, TRAIL_MAX = 600;
+let G = 1, speed = 1, newMass = 10, power = 1, trailLen = 260, trailsOn = true, merge = true, follow = false;
+let bodies = [], simTime = 0, E0 = null, preset = 'solar', selected = null, nextId = 1;
+const cam = { x: 0, y: 0, zoom: 1 };
+let stars = [], aim = null, pan = null, flashes = [];
+const colors = ['#7cc8ff', '#9d8cff', '#5ee0c4', '#f5c26b', '#ff8fa3', '#67e8f9', '#c4b5fd', '#fda47a'];
+
+const radiusOf = (m) => 2 + 2.1 * Math.cbrt(m);
+function makeBody(x, y, vx, vy, m, color) {
+  return { id: nextId++, x, y, vx, vy, ax: 0, ay: 0, m, r: radiusOf(m), color: color || PG.pick(colors),
+    trail: new Float32Array(TRAIL_MAX * 2), tHead: 0, tCount: 0 };
+}
+function addBody(b) {
+  if (bodies.length >= MAX_BODIES) { PG.toast(`Body limit reached (${MAX_BODIES})`); return null; }
+  bodies.push(b); computeAcc(); return b;
+}
+
+/* ---------- physics ---------- */
+const pendingMerges = [];
+function computeAcc() {
+  const n = bodies.length;
+  for (let i = 0; i < n; i++) { bodies[i].ax = 0; bodies[i].ay = 0; }
+  pendingMerges.length = 0;
+  for (let i = 0; i < n; i++) {
+    const a = bodies[i];
+    for (let j = i + 1; j < n; j++) {
+      const b = bodies[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d2 = dx * dx + dy * dy;
+      const s2 = d2 + EPS * EPS;
+      const inv = G / (s2 * Math.sqrt(s2));
+      a.ax += dx * inv * b.m; a.ay += dy * inv * b.m;
+      b.ax -= dx * inv * a.m; b.ay -= dy * inv * a.m;
+      if (merge) { const rr = (a.r + b.r) * 0.75; if (d2 < rr * rr) pendingMerges.push(a, b); }
+    }
+  }
+}
+function doMerges() {
+  if (!pendingMerges.length) return false;
+  let merged = false;
+  for (let k = 0; k < pendingMerges.length; k += 2) {
+    const a = pendingMerges[k], b = pendingMerges[k + 1];
+    if (a.dead || b.dead) continue;
+    const big = a.m >= b.m ? a : b, small = big === a ? b : a;
+    const m = a.m + b.m;
+    big.x = (a.x * a.m + b.x * b.m) / m; big.y = (a.y * a.m + b.y * b.m) / m;
+    big.vx = (a.vx * a.m + b.vx * b.m) / m; big.vy = (a.vy * a.m + b.vy * b.m) / m;
+    big.m = m; big.r = radiusOf(m);
+    small.dead = true;
+    if (selected === small) selected = big;
+    flashes.push({ x: big.x, y: big.y, r: big.r, t: 0, color: small.color });
+    merged = true;
+  }
+  if (merged) { bodies = bodies.filter((b) => !b.dead); computeAcc(); E0 = energy().total; syncSelected(); }
+  return merged;
+}
+function step(h) {
+  for (const b of bodies) { b.vx += b.ax * h * 0.5; b.vy += b.ay * h * 0.5; b.x += b.vx * h; b.y += b.vy * h; }
+  computeAcc();
+  for (const b of bodies) { b.vx += b.ax * h * 0.5; b.vy += b.ay * h * 0.5; }
+  simTime += h;
+  if (merge) doMerges();
+}
+function energy() {
+  let ke = 0, pe = 0, px = 0, py = 0;
+  for (let i = 0; i < bodies.length; i++) {
+    const a = bodies[i];
+    ke += 0.5 * a.m * (a.vx * a.vx + a.vy * a.vy);
+    px += a.m * a.vx; py += a.m * a.vy;
+    for (let j = i + 1; j < bodies.length; j++) {
+      const b = bodies[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      pe -= (G * a.m * b.m) / Math.sqrt(dx * dx + dy * dy + EPS * EPS);
+    }
+  }
+  return { ke, pe, total: ke + pe, p: Math.hypot(px, py) };
+}
+function centerOfMass() {
+  let m = 0, x = 0, y = 0, vx = 0, vy = 0;
+  for (const b of bodies) { m += b.m; x += b.x * b.m; y += b.y * b.m; vx += b.vx * b.m; vy += b.vy * b.m; }
+  return m ? { x: x / m, y: y / m, vx: vx / m, vy: vy / m, m } : { x: 0, y: 0, vx: 0, vy: 0, m: 0 };
+}
+function zeroMomentum() {
+  const c = centerOfMass();
+  for (const b of bodies) { b.vx -= c.vx; b.vy -= c.vy; }
+}
+
+/* ---------- presets ---------- */
+function circular(M, r) { const s2 = r * r + EPS * EPS; return Math.sqrt((G * M * r * r) / (s2 * Math.sqrt(s2))); } // circular speed with softening
+function loadPreset(name) {
+  preset = name; bodies = []; simTime = 0; selected = null; flashes = [];
+  cam.x = 0; cam.y = 0;
+  if (name === 'solar') {
+    const M = 1000;
+    bodies.push(makeBody(0, 0, 0, 0, M, '#ffd27a'));
+    const orbits = [[70, 0.6], [115, 1.5], [170, 2.5], [245, 8], [330, 3]];
+    for (const [r, m] of orbits) {
+      const a = Math.random() * Math.PI * 2, v = circular(M, r);
+      const p = makeBody(Math.cos(a) * r, Math.sin(a) * r, -Math.sin(a) * v, Math.cos(a) * v, m);
+      bodies.push(p);
+      if (m >= 8) { // a moon around the gas giant
+        const mr = 11, mv = circular(m, mr);
+        bodies.push(makeBody(p.x + Math.cos(a) * mr, p.y + Math.sin(a) * mr, p.vx - Math.sin(a) * mv, p.vy + Math.cos(a) * mv, 0.1, '#cbd5e1'));
+      }
+    }
+    cam.zoom = fitZoom(360);
+  } else if (name === 'binary') {
+    const m = 500, d = 160, v = Math.sqrt((G * m) / (2 * d));
+    bodies.push(makeBody(-d / 2, 0, 0, -v, m, '#ffd27a'));
+    bodies.push(makeBody(d / 2, 0, 0, v, m, '#ff9f7a'));
+    for (const r of [300, 390]) {
+      const a = Math.random() * Math.PI * 2, vv = circular(2 * m, r);
+      bodies.push(makeBody(Math.cos(a) * r, Math.sin(a) * r, -Math.sin(a) * vv, Math.cos(a) * vv, 3));
+    }
+    cam.zoom = fitZoom(420);
+  } else if (name === 'figure8') {
+    const L = 140, m = 800, s = Math.sqrt((G * m) / L);
+    const p1 = [0.97000436, -0.24308753], v3 = [-0.93240737, -0.86473146];
+    bodies.push(makeBody(p1[0] * L, p1[1] * L, (-v3[0] / 2) * s, (-v3[1] / 2) * s, m, '#7cc8ff'));
+    bodies.push(makeBody(-p1[0] * L, -p1[1] * L, (-v3[0] / 2) * s, (-v3[1] / 2) * s, m, '#ff8fa3'));
+    bodies.push(makeBody(0, 0, v3[0] * s, v3[1] * s, m, '#5ee0c4'));
+    cam.zoom = fitZoom(200);
+  } else {
+    const R = 260; let Mt = 0;
+    const tmp = [];
+    for (let i = 0; i < 55; i++) {
+      const r = Math.sqrt(Math.random()) * R, a = Math.random() * Math.PI * 2, m = PG.rand(1.5, 12);
+      tmp.push([r, a, m]); Mt += m;
+    }
+    const w = 0.75 * Math.sqrt((G * Mt) / (R * R * R));
+    for (const [r, a, m] of tmp) bodies.push(makeBody(Math.cos(a) * r, Math.sin(a) * r, -Math.sin(a) * r * w, Math.cos(a) * r * w, m));
+    cam.zoom = fitZoom(300);
+  }
+  zeroMomentum();
+  computeAcc();
+  E0 = energy().total;
+  syncSelected();
+}
+function fitZoom(R) { return PG.clamp(Math.min(cv.w, cv.h) / (2 * R * 1.08), 0.25, 2.5); }
+
+/* ---------- coordinates ---------- */
+const toScreen = (x, y) => [(x - cam.x) * cam.zoom + cv.w / 2, (y - cam.y) * cam.zoom + cv.h / 2];
+const toWorld = (sx, sy) => [(sx - cv.w / 2) / cam.zoom + cam.x, (sy - cv.h / 2) / cam.zoom + cam.y];
+function bodyAt(sx, sy) {
+  const [wx, wy] = toWorld(sx, sy);
+  let best = null, bd = Infinity;
+  for (const b of bodies) {
+    const d = Math.hypot(b.x - wx, b.y - wy);
+    const hit = Math.max(b.r, 9 / cam.zoom);
+    if (d < hit && d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+
+/* ---------- input ---------- */
+const ptr = PG.pointer(cv.el, {
+  down(p, e) {
+    if (e.button === 2) { pan = { sx: p.x, sy: p.y, cx: cam.x, cy: cam.y }; return; }
+    const b = bodyAt(p.x, p.y);
+    if (b) { selected = b; syncSelected(); return; }
+    const [wx, wy] = toWorld(p.x, p.y);
+    aim = { wx, wy, sx: p.x, sy: p.y };
+  },
+  move(p) {
+    if (pan) { cam.x = pan.cx - (p.x - pan.sx) / cam.zoom; cam.y = pan.cy - (p.y - pan.sy) / cam.zoom; follow = false; followT.set(false); }
+  },
+  up(p) {
+    if (pan) { pan = null; return; }
+    if (!aim) return;
+    const dx = p.x - aim.sx, dy = p.y - aim.sy;
+    let b;
+    if (Math.hypot(dx, dy) < 6) {
+      // quick click: spawn on a circular orbit around the strongest attractor
+      const host = strongestAttractor(aim.wx, aim.wy);
+      if (host) {
+        const rx = aim.wx - host.x, ry = aim.wy - host.y, r = Math.max(Math.hypot(rx, ry), 1);
+        const v = circular(host.m, r);
+        b = makeBody(aim.wx, aim.wy, host.vx - (ry / r) * v, host.vy + (rx / r) * v, newMass);
+      } else b = makeBody(aim.wx, aim.wy, 0, 0, newMass);
+    } else {
+      const [vx, vy] = launchVelocity(dx, dy);
+      b = makeBody(aim.wx, aim.wy, vx, vy, newMass);
+    }
+    aim = null;
+    if (addBody(b)) { selected = b; syncSelected(); E0 = energy().total; }
+  },
+  wheel(dy, q) {
+    const [wx, wy] = toWorld(q.x, q.y);
+    cam.zoom = PG.clamp(cam.zoom * Math.exp(-dy * 0.0015), 0.15, 5);
+    const [nx, ny] = toWorld(q.x, q.y);
+    cam.x += wx - nx; cam.y += wy - ny;
+  },
+});
+function launchVelocity(dxScreen, dyScreen) { return [(dxScreen / cam.zoom) * 0.02 * power, (dyScreen / cam.zoom) * 0.02 * power]; }
+function strongestAttractor(x, y) {
+  let best = null, bf = 0;
+  for (const b of bodies) {
+    const d2 = (b.x - x) ** 2 + (b.y - y) ** 2 + EPS * EPS;
+    const f = b.m / d2;
+    if (f > bf) { bf = f; best = b; }
+  }
+  return best;
+}
+
+/* ---------- UI ---------- */
+const C = PG.$('#controls');
+const presetSeg = PG.segmented(C, { label: 'Preset', value: 'solar',
+  options: [{ value: 'solar', label: 'Solar' }, { value: 'binary', label: 'Binary' }, { value: 'figure8', label: '3-Body' }, { value: 'cloud', label: 'Cloud' }],
+  onChange: (v) => { loadPreset(v); PG.toast('Loaded preset'); } });
+PG.slider(C, { label: 'Gravitational constant G', min: 0.1, max: 3, step: 0.05, value: G, digits: 2, onInput: (v) => { G = v; computeAcc(); E0 = energy().total; } });
+PG.slider(C, { label: 'Time speed', min: 0.25, max: 4, step: 0.25, value: speed, unit: '×', onInput: (v) => (speed = v) });
+const s2 = PG.section('New bodies');
+PG.slider(s2, { label: 'Mass of new body', min: 0.5, max: 300, step: 0.5, value: newMass, onInput: (v) => (newMass = v) });
+PG.slider(s2, { label: 'Launch power', min: 0.2, max: 3, step: 0.1, value: power, unit: '×', onInput: (v) => (power = v) });
+const s3 = PG.section('Selected body');
+const selMass = PG.slider(s3, { label: 'Mass', min: 0.5, max: 2000, step: 0.5, value: 10,
+  onInput: (v) => { if (selected) { selected.m = v; selected.r = radiusOf(v); computeAcc(); E0 = energy().total; } } });
+const selSpeed = PG.slider(s3, { label: 'Speed (sets |v|, keeps direction)', min: 0, max: 8, step: 0.05, value: 0, digits: 2,
+  onInput: (v) => { if (selected) { const s = Math.hypot(selected.vx, selected.vy); if (s > 1e-6) { selected.vx *= v / s; selected.vy *= v / s; } else { selected.vx = v; } E0 = energy().total; } } });
+PG.buttons(s3, [{ label: 'Delete selected', onClick: delSelected }, { label: 'Deselect', onClick: () => { selected = null; syncSelected(); } }]);
+const s4 = PG.section('Display');
+PG.slider(s4, { label: 'Trail length', min: 20, max: TRAIL_MAX, step: 10, value: trailLen, unit: 'pts', digits: 0, onInput: (v) => (trailLen = v) });
+const trailsT = PG.toggle(s4, { label: 'Show orbital trails', value: true, onChange: (v) => (trailsOn = v) });
+PG.toggle(s4, { label: 'Merge bodies on collision', value: true, onChange: (v) => { merge = v; computeAcc(); } });
+const followT = PG.toggle(s4, { label: 'Follow centre of mass', value: false, onChange: (v) => (follow = v) });
+function syncSelected() {
+  const has = !!selected && bodies.includes(selected);
+  if (!has) selected = null;
+  selMass.disable(!has); selSpeed.disable(!has);
+  if (has) { selMass.set(Math.min(selected.m, 2000)); selSpeed.set(Math.min(Math.hypot(selected.vx, selected.vy), 8)); }
+}
+function delSelected() { if (!selected) return; bodies = bodies.filter((b) => b !== selected); selected = null; computeAcc(); E0 = energy().total; syncSelected(); }
+
+['bodies:Bodies', 'time:Sim time', 'ke:Kinetic energy', 'pe:Potential energy', 'te:Total energy', 'drift:Energy drift', 'p:|Momentum|', 'sel:Selected speed'].forEach((s) => { const [k, l] = s.split(':'); PG.stat(k, l); });
+
+/* ---------- loop ---------- */
+function onResize() { makeStars(); }
+function makeStars() {
+  stars = [];
+  const n = Math.round((cv.w * cv.h) / 2600);
+  for (let i = 0; i < n; i++) stars.push([Math.random() * cv.w, Math.random() * cv.h, Math.random() * 0.9 + 0.2, Math.random()]);
+}
+function pushTrails() {
+  for (const b of bodies) {
+    b.trail[b.tHead * 2] = b.x; b.trail[b.tHead * 2 + 1] = b.y;
+    b.tHead = (b.tHead + 1) % TRAIL_MAX; b.tCount = Math.min(b.tCount + 1, TRAIL_MAX);
+  }
+}
+function update() {
+  const n = Math.max(1, Math.round((speed * 1) / H) * 1);
+  for (let i = 0; i < n; i++) step(H);
+  pushTrails();
+  // drop bodies that wandered extremely far away to keep things bounded
+  const far = bodies.filter((b) => Math.hypot(b.x, b.y) > 20000);
+  if (far.length) { bodies = bodies.filter((b) => !far.includes(b)); computeAcc(); E0 = energy().total; syncSelected(); }
+  if (selected) selSpeed.set(Math.min(Math.hypot(selected.vx, selected.vy), 8));
+  for (const f of flashes) f.t += 1 / 60;
+  flashes = flashes.filter((f) => f.t < 0.6);
+}
+function drawTrail(b) {
+  const n = Math.min(b.tCount, trailLen);
+  if (n < 2) return;
+  const chunks = 8, per = Math.ceil(n / chunks);
+  ctx.lineWidth = Math.max(1, Math.min(2, b.r * cam.zoom * 0.35));
+  ctx.strokeStyle = b.color;
+  for (let c = 0; c < chunks; c++) {
+    const startIdx = c * per, endIdx = Math.min(n - 1, (c + 1) * per);
+    if (startIdx >= endIdx) break;
+    ctx.globalAlpha = 0.55 * (1 - c / chunks) ** 1.4;
+    ctx.beginPath();
+    for (let k = startIdx; k <= endIdx; k++) {
+      const idx = (b.tHead - 1 - k + TRAIL_MAX * 2) % TRAIL_MAX;
+      const [sx, sy] = toScreen(b.trail[idx * 2], b.trail[idx * 2 + 1]);
+      k === startIdx ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function render() {
+  if (follow && bodies.length) { const c = centerOfMass(); cam.x = PG.lerp(cam.x, c.x, 0.1); cam.y = PG.lerp(cam.y, c.y, 0.1); }
+  ctx.fillStyle = '#06080d';
+  ctx.fillRect(0, 0, cv.w, cv.h);
+  for (const s of stars) { ctx.globalAlpha = 0.25 + 0.35 * s[3]; ctx.fillStyle = '#cfe3ff'; ctx.fillRect(s[0], s[1], s[2], s[2]); }
+  ctx.globalAlpha = 1;
+  if (trailsOn) for (const b of bodies) drawTrail(b);
+  for (const f of flashes) {
+    const [sx, sy] = toScreen(f.x, f.y);
+    ctx.strokeStyle = f.color; ctx.globalAlpha = 1 - f.t / 0.6; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(sx, sy, (f.r + f.t * 60) * cam.zoom, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  for (const b of bodies) {
+    const [sx, sy] = toScreen(b.x, b.y);
+    const r = Math.max(1.5, b.r * cam.zoom);
+    if (sx < -60 || sy < -60 || sx > cv.w + 60 || sy > cv.h + 60) continue;
+    if (b.m >= 200) {
+      const g = ctx.createRadialGradient(sx, sy, r * 0.2, sx, sy, r * 4);
+      g.addColorStop(0, b.color + 'aa'); g.addColorStop(1, b.color + '00');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, r * 4, 0, Math.PI * 2); ctx.fill();
+    }
+    const g2 = ctx.createRadialGradient(sx - r * 0.35, sy - r * 0.35, r * 0.1, sx, sy, r);
+    g2.addColorStop(0, '#ffffff'); g2.addColorStop(0.25, b.color); g2.addColorStop(1, shade(b.color));
+    ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+    if (b === selected) {
+      ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.8; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.arc(sx, sy, r + 7, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      // velocity arrow
+      arrow(sx, sy, sx + b.vx * 18, sy + b.vy * 18, '#ffffffaa');
+    }
+  }
+  if (aim && ptr.down) drawAim();
+}
+function drawAim() {
+  const dx = ptr.x - aim.sx, dy = ptr.y - aim.sy;
+  arrow(aim.sx, aim.sy, ptr.x, ptr.y, '#7cc8ff');
+  if (Math.hypot(dx, dy) < 6) return;
+  // predicted trajectory under the current (frozen) field
+  let [vx, vy] = launchVelocity(dx, dy);
+  let x = aim.wx, y = aim.wy;
+  ctx.strokeStyle = '#7cc8ff'; ctx.globalAlpha = 0.6; ctx.setLineDash([3, 5]); ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(aim.sx, aim.sy);
+  const h = 0.25;
+  for (let i = 0; i < 700; i++) {
+    let ax = 0, ay = 0, hit = false;
+    for (const b of bodies) {
+      const ddx = b.x - x, ddy = b.y - y, d2 = ddx * ddx + ddy * ddy + EPS * EPS;
+      const inv = (G * b.m) / (d2 * Math.sqrt(d2));
+      ax += ddx * inv; ay += ddy * inv;
+      if (d2 < b.r * b.r) hit = true;
+    }
+    vx += ax * h; vy += ay * h; x += vx * h; y += vy * h;
+    const [sx, sy] = toScreen(x, y);
+    ctx.lineTo(sx, sy);
+    if (hit) break;
+  }
+  ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  const [lvx, lvy] = launchVelocity(dx, dy);
+  ctx.fillStyle = '#cfe3ff'; ctx.font = '12px ' + getComputedStyle(document.body).getPropertyValue('--mono');
+  ctx.fillText('v = ' + Math.hypot(lvx, lvy).toFixed(2), ptr.x + 12, ptr.y - 10);
+}
+function arrow(x1, y1, x2, y2, color) {
+  const a = Math.atan2(y2 - y1, x2 - x1), l = Math.hypot(x2 - x1, y2 - y1);
+  if (l < 2) return;
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - 8 * Math.cos(a - 0.4), y2 - 8 * Math.sin(a - 0.4));
+  ctx.lineTo(x2 - 8 * Math.cos(a + 0.4), y2 - 8 * Math.sin(a + 0.4)); ctx.closePath(); ctx.fill();
+}
+function shade(hex) {
+  const n = parseInt(hex.slice(1, 7), 16);
+  const r = ((n >> 16) & 255) * 0.35, g = ((n >> 8) & 255) * 0.35, b = (n & 255) * 0.35;
+  return `rgb(${r | 0},${g | 0},${b | 0})`;
+}
+function stats() {
+  const e = energy();
+  PG.setStat('bodies', bodies.length + ' / ' + MAX_BODIES);
+  PG.setStat('time', simTime.toFixed(0));
+  PG.setStat('ke', e.ke.toFixed(1));
+  PG.setStat('pe', e.pe.toFixed(1));
+  PG.setStat('te', e.total.toFixed(1));
+  PG.setStat('drift', E0 ? (((e.total - E0) / Math.abs(E0)) * 100).toFixed(3) + ' %' : '–');
+  PG.setStat('p', e.p.toFixed(2));
+  PG.setStat('sel', selected ? Math.hypot(selected.vx, selected.vy).toFixed(2) : '–');
+}
+
+PG.game({
+  update, render, stats,
+  reset: () => loadPreset(preset),
+  init: () => { makeStars(); loadPreset('solar'); },
+  keys: {
+    Digit1: () => presetSeg.set('solar', true), Digit2: () => presetSeg.set('binary', true),
+    Digit3: () => presetSeg.set('figure8', true), Digit4: () => presetSeg.set('cloud', true),
+    KeyT: () => { trailsOn = !trailsOn; trailsT.set(trailsOn); },
+    Delete: delSelected, Backspace: delSelected,
+  },
+});
+window.__sim = { get bodies() { return bodies; }, energy, step };
+})();
+
+</script>
+</body>
+</html>

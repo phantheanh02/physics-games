@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Domino Effect · Physics Playground</title>
+<meta name="description" content="Build domino runs and watch the chain reaction.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%237cc8ff'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#090b10;--bg2:#0d1017;--surface:#12161f;--surface2:#181d28;--line:#232a37;--line2:#2e3646;
+  --text:#e7eaf0;--muted:#939bb0;--faint:#5f687c;
+  --accent:#7cc8ff;--accent-2:#9d8cff;--accent-soft:rgba(124,200,255,.14);
+  --ok:#5ee0a0;--warn:#f5c26b;--danger:#ff7a85;
+  --radius:14px;--radius-sm:9px;
+  --font:"Inter","SF Pro Text","Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --mono:"JetBrains Mono","SF Mono","Cascadia Code",ui-monospace,Menlo,Consolas,monospace;
+  --panel-w:330px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(1200px 600px at 80% -10%,rgba(124,200,255,.06),transparent 60%),radial-gradient(900px 500px at -10% 110%,rgba(157,140,255,.05),transparent 60%),var(--bg);
+  color:var(--text);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
+a{color:inherit}
+button,input,select{font:inherit;color:inherit}
+.app{display:grid;grid-template-rows:60px 1fr;height:100vh;height:100dvh}
+.topbar{display:flex;align-items:center;gap:16px;padding:0 18px;border-bottom:1px solid var(--line);background:rgba(13,16,23,.82);backdrop-filter:blur(10px);min-width:0}
+.back{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--muted);padding:7px 12px 7px 9px;border-radius:999px;border:1px solid var(--line);transition:all .18s ease;white-space:nowrap;font-size:13px}
+.back:hover{color:var(--text);border-color:var(--line2);background:var(--surface)}
+.back svg{width:16px;height:16px}
+.title{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.title h1{font-size:16px;font-weight:600;margin:0;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);padding:3px 9px;border-radius:999px;white-space:nowrap}
+.chip.engine{color:var(--muted);background:var(--surface2)}
+.transport{display:flex;gap:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 14px;border-radius:10px;border:1px solid var(--line2);background:var(--surface);cursor:pointer;transition:background .15s,border-color .15s,opacity .15s,transform .08s;font-size:13px;font-weight:500;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--surface2);border-color:#3a4357}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.38;cursor:default}
+.btn.primary{background:linear-gradient(180deg,#8fd2ff,#62b4f2);border-color:transparent;color:#06121f}
+.btn.primary:hover:not(:disabled){background:linear-gradient(180deg,#a3dbff,#72bdf5)}
+.btn svg{width:14px;height:14px}
+.btn.sm{height:30px;padding:0 11px;font-size:12.5px}
+.btn.block{width:100%}
+.fps{font:12px var(--mono);color:var(--faint);min-width:54px;text-align:right}
+.layout{display:grid;grid-template-columns:1fr var(--panel-w);min-height:0}
+.stage{position:relative;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 0%,#111723 0%,#0a0d13 70%)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.hud{position:absolute;left:14px;top:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none;max-width:calc(100% - 28px)}
+.hud .pill{font:12px var(--mono);color:var(--muted);background:rgba(13,16,23,.72);border:1px solid var(--line);border-radius:999px;padding:4px 10px;backdrop-filter:blur(6px)}
+.hud .pill b{color:var(--text);font-weight:500}
+.paused-badge{position:absolute;right:14px;top:12px;font:600 11px var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--warn);background:rgba(245,194,107,.1);border:1px solid rgba(245,194,107,.28);padding:4px 10px;border-radius:999px;opacity:0;transform:translateY(-4px);transition:all .2s;pointer-events:none}
+.paused .paused-badge{opacity:1;transform:none}
+.toast{position:absolute;left:50%;bottom:22px;transform:translate(-50%,12px);background:rgba(20,24,33,.94);border:1px solid var(--line2);padding:9px 16px;border-radius:12px;font-size:13px;opacity:0;transition:all .25s ease;pointer-events:none;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(9,11,16,.7);backdrop-filter:blur(4px);z-index:5}
+.overlay.show{display:flex}
+.overlay .box{background:var(--surface);border:1px solid var(--line2);border-radius:18px;padding:26px 28px;max-width:380px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.overlay h3{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
+.overlay p{margin:0 0 16px;color:var(--muted)}
+.panel{border-left:1px solid var(--line);background:var(--bg2);overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 14px 15px}
+.card h2{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 12px}
+.desc{margin:0;color:var(--muted);font-size:13.5px}
+.ctl{margin-bottom:13px}
+.ctl:last-child{margin-bottom:0}
+.ctl-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;gap:8px}
+.ctl label,.ctl .lbl{font-size:13px;color:var(--text)}
+.ctl output{font:12px var(--mono);color:var(--accent)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;cursor:pointer;margin:0;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line2) var(--p))}
+input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line2) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#eaf6ff;border:3px solid var(--accent);margin-top:-6px;box-shadow:0 0 0 4px rgba(124,200,255,.12);transition:box-shadow .15s}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#eaf6ff;border:3px solid var(--accent)}
+input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(124,200,255,.18)}
+input[type=range]:focus-visible{outline:none}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(124,200,255,.35)}
+input[type=range]:disabled{opacity:.4;cursor:default}
+.seg{display:flex;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;color:var(--muted);padding:6px 6px;border-radius:7px;cursor:pointer;font-size:12.5px;transition:all .15s;white-space:nowrap}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--surface2);color:var(--text);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 1px 3px rgba(0,0,0,.3)}
+.switch{display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none}
+.switch input{position:absolute;opacity:0;pointer-events:none}
+.switch .track{width:34px;height:20px;border-radius:999px;background:var(--line2);position:relative;transition:background .18s;flex:none}
+.switch .track::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#cfd6e4;transition:transform .18s}
+.switch input:checked+.track{background:var(--accent)}
+.switch input:checked+.track::after{transform:translateX(14px);background:#06121f}
+.switch input:focus-visible+.track{box-shadow:0 0 0 3px rgba(124,200,255,.35)}
+.btn-row{display:flex;gap:6px;flex-wrap:wrap}
+.btn-row .btn{flex:1}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.stat span{display:block;font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat b{display:block;font:500 14px var(--mono);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.stat.wide{grid-column:1/-1}
+.howto{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.howto li{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:13px}
+.howto .keys{flex:none;min-width:92px;display:flex;flex-wrap:wrap;gap:4px}
+kbd{font:11px var(--mono);color:var(--text);background:var(--surface2);border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.note{font-size:12px;color:var(--faint);margin:10px 0 0}
+.sep{height:1px;background:var(--line);margin:12px 0}
+@media (max-width:960px){
+  body{overflow:auto}
+  .app{height:auto;min-height:100vh;grid-template-rows:auto auto}
+  .topbar{flex-wrap:wrap;padding:10px 14px;gap:10px;position:sticky;top:0;z-index:10}
+  .title{order:3;flex-basis:100%}
+  .transport{margin-left:auto}
+  .layout{grid-template-columns:1fr}
+  .stage{height:62vh;min-height:380px}
+  .panel{border-left:0;border-top:1px solid var(--line);overflow:visible;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:start}
+}
+@media (max-width:520px){.transport .btn span{display:none}.fps{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="back" href="../index.html" aria-label="Back to dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Dashboard</a>
+    <div class="title"><h1>Domino Effect</h1><span class="chip">Rigid Bodies</span><span class="chip engine">Matter.js</span></div>
+    <div class="transport">
+      <button class="btn primary" id="btnStart" type="button" title="Start (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg><span>Start</span></button>
+      <button class="btn" id="btnPause" type="button" title="Pause (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg><span>Pause</span></button>
+      <button class="btn" id="btnReset" type="button" title="Reset (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg><span>Reset</span></button>
+    </div>
+    <div class="fps" id="fps">– fps</div>
+  </header>
+  <main class="layout">
+    <section class="stage" id="stage">
+      <canvas id="c" tabindex="0" aria-label="Domino Effect simulation canvas"></canvas>
+      <div class="hud" id="hud"></div>
+      <div class="paused-badge">Paused</div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="overlay" id="overlay"></div>
+    </section>
+    <aside class="panel">
+      <div class="card"><h2>About</h2><p class="desc">Dominoes are rigid boxes with friction standing on solid ground. Push the first one and gravity does the rest. Switch to build mode to place your own dominoes anywhere, then replay the run as many times as you like.</p></div>
+      <div class="card"><h2>Parameters</h2><div id="controls"></div></div>
+      <div class="card"><h2>Live values</h2><div class="stats" id="stats"></div></div>
+      <div class="card"><h2>Controls</h2><ul class="howto">
+          <li><span class="keys"><kbd>Click</kbd></span><span>Push mode: tip a domino. Build mode: place one</span></li>
+          <li><span class="keys"><kbd>Right-click</kbd></span><span>Build mode: remove a domino</span></li>
+          <li><span class="keys"><kbd>Drag</kbd></span><span>Drag mode: move dominoes</span></li>
+          <li><span class="keys"><kbd>P</kbd></span><span>Push the first domino</span></li>
+          <li><span class="keys"><kbd>B</kbd></span><span>Cycle Push / Build / Drag modes</span></li>
+          <li><span class="keys"><kbd>Space</kbd></span><span>Start / pause</span></li>
+          <li><span class="keys"><kbd>R</kbd></span><span>Reset to the stored layout</span></li>
+        </ul></div>
+    </aside>
+  </main>
+</div>
+<script>
+/* Physics Playground shared runtime (inlined into every game so each file runs on its own). */
+const PG = (() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const listeners = [];
+  const observers = [];
+  let rafId = 0;
+
+  function on(target, type, fn, opts) {
+    target.addEventListener(type, fn, opts);
+    listeners.push([target, type, fn, opts]);
+    return fn;
+  }
+  function cleanup() {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+    for (const [t, ty, fn, o] of listeners) t.removeEventListener(ty, fn, o);
+    listeners.length = 0;
+    for (const o of observers) o.disconnect();
+    observers.length = 0;
+  }
+  window.addEventListener('pagehide', cleanup, { once: true });
+
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const palette = ['#7cc8ff', '#9d8cff', '#5ee0c4', '#f5c26b', '#ff8fa3', '#c4b5fd', '#67e8f9', '#fda47a'];
+  const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+
+  /* ---------- canvas ---------- */
+  function canvas(el, onResize) {
+    const ctx = el.getContext('2d');
+    const state = { ctx, w: 1, h: 1, dpr: 1, el };
+    let pending = false;
+    let ready = false;
+    function resize() {
+      pending = false;
+      const r = el.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.floor(r.width));
+      const h = Math.max(1, Math.floor(r.height));
+      if (w === state.w && h === state.h && dpr === state.dpr && el.width === Math.floor(w * dpr)) return;
+      state.w = w; state.h = h; state.dpr = dpr;
+      el.width = Math.floor(w * dpr);
+      el.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (onResize && ready) onResize(w, h);
+    }
+    const ro = new ResizeObserver(() => {
+      if (!pending) { pending = true; requestAnimationFrame(resize); }
+    });
+    ro.observe(el.parentElement);
+    observers.push(ro);
+    on(window, 'resize', () => { if (!pending) { pending = true; requestAnimationFrame(resize); } });
+    state.w = 0; // force first resize (game state is not initialised yet, so no callback)
+    resize();
+    ready = true;
+    state.resize = resize;
+    return state;
+  }
+
+  /* ---------- pointer ---------- */
+  function pointer(el, h) {
+    const p = { x: 0, y: 0, down: false, button: 0, vx: 0, vy: 0, inside: false, shift: false };
+    let lastT = 0;
+    function pos(e) {
+      const r = el.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+    on(el, 'pointerdown', (e) => {
+      const q = pos(e);
+      p.x = q.x; p.y = q.y; p.vx = p.vy = 0; p.down = true; p.button = e.button; p.shift = e.shiftKey;
+      lastT = performance.now();
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      el.focus({ preventScroll: true });
+      if (h.down) h.down(p, e);
+      e.preventDefault();
+    });
+    on(el, 'pointermove', (e) => {
+      const q = pos(e);
+      const now = performance.now();
+      const dt = Math.max(1, now - lastT) / 1000;
+      const nvx = (q.x - p.x) / dt, nvy = (q.y - p.y) / dt;
+      p.vx = lerp(p.vx, nvx, 0.5); p.vy = lerp(p.vy, nvy, 0.5);
+      lastT = now;
+      p.x = q.x; p.y = q.y; p.inside = true; p.shift = e.shiftKey;
+      if (h.move) h.move(p, e);
+    });
+    const up = (e) => {
+      if (!p.down) return;
+      p.down = false;
+      try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (h.up) h.up(p, e);
+    };
+    on(el, 'pointerup', up);
+    on(el, 'pointercancel', up);
+    on(el, 'pointerleave', () => { p.inside = false; });
+    on(el, 'contextmenu', (e) => e.preventDefault());
+    if (h.wheel) on(el, 'wheel', (e) => { e.preventDefault(); const q = pos(e); h.wheel(e.deltaY, q, e); }, { passive: false });
+    return p;
+  }
+
+  /* ---------- UI builders ---------- */
+  let uid = 0;
+  function fmtNum(v, digits) { return Number(v).toFixed(digits); }
+  function setFill(input) {
+    const p = ((input.value - input.min) / (input.max - input.min)) * 100;
+    input.style.setProperty('--p', p + '%');
+  }
+  function slider(parent, o) {
+    const id = 'ctl' + ++uid;
+    const digits = o.digits != null ? o.digits : (String(o.step).split('.')[1] || '').length;
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<div class="ctl-row"><label for="${id}">${o.label}</label><output for="${id}"></output></div>
+      <input type="range" id="${id}" min="${o.min}" max="${o.max}" step="${o.step}" value="${o.value}">`;
+    parent.appendChild(wrap);
+    const input = wrap.querySelector('input');
+    const out = wrap.querySelector('output');
+    const fmt = o.format || ((v) => fmtNum(v, digits) + (o.unit ? ' ' + o.unit : ''));
+    const api = {
+      el: wrap, input,
+      get value() { return parseFloat(input.value); },
+      set(v, fire) { input.value = v; setFill(input); out.textContent = fmt(parseFloat(input.value)); if (fire && o.onInput) o.onInput(api.value); },
+      disable(d) { input.disabled = !!d; },
+    };
+    on(input, 'input', () => { setFill(input); out.textContent = fmt(api.value); if (o.onInput) o.onInput(api.value); });
+    if (o.onChange) on(input, 'change', () => o.onChange(api.value));
+    api.set(o.value);
+    return api;
+  }
+  function segmented(parent, o) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = (o.label ? `<div class="ctl-row"><span class="lbl">${o.label}</span></div>` : '') + '<div class="seg" role="radiogroup"></div>';
+    const seg = wrap.querySelector('.seg');
+    if (o.label) seg.setAttribute('aria-label', o.label);
+    let value = o.value;
+    const btns = o.options.map((opt) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = opt.label;
+      b.setAttribute('role', 'radio');
+      b.dataset.value = opt.value;
+      on(b, 'click', () => { api.set(opt.value, true); });
+      seg.appendChild(b);
+      return b;
+    });
+    const api = {
+      el: wrap,
+      get value() { return value; },
+      set(v, fire) {
+        value = v;
+        btns.forEach((b) => { const onb = b.dataset.value === String(v); b.classList.toggle('on', onb); b.setAttribute('aria-checked', onb); });
+        if (fire && o.onChange) o.onChange(v);
+      },
+    };
+    api.set(value);
+    parent.appendChild(wrap);
+    return api;
+  }
+  function toggle(parent, o) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<label class="switch"><span>${o.label}</span><input type="checkbox"${o.value ? ' checked' : ''}><span class="track"></span></label>`;
+    const input = wrap.querySelector('input');
+    on(input, 'change', () => o.onChange && o.onChange(input.checked));
+    parent.appendChild(wrap);
+    return { el: wrap, get value() { return input.checked; }, set(v) { input.checked = !!v; } };
+  }
+  function buttons(parent, list) {
+    const row = document.createElement('div');
+    row.className = 'ctl btn-row';
+    const out = list.map((b) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'btn sm' + (b.primary ? ' primary' : '');
+      el.textContent = b.label;
+      if (b.title) el.title = b.title;
+      on(el, 'click', b.onClick);
+      row.appendChild(el);
+      return el;
+    });
+    parent.appendChild(row);
+    return out;
+  }
+  function section(title, parent = $('#controls')) {
+    const h = document.createElement('div');
+    if (title) {
+      h.innerHTML = `<div class="sep"></div><h2 style="font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 10px">${title}</h2>`;
+      if (!parent.children.length) h.firstChild.remove();
+    }
+    parent.appendChild(h);
+    return h;
+  }
+
+  /* ---------- stats ---------- */
+  const statEls = new Map();
+  const statVals = new Map();
+  function stat(key, label, wide) {
+    const grid = $('#stats');
+    const d = document.createElement('div');
+    d.className = 'stat' + (wide ? ' wide' : '');
+    d.innerHTML = `<span>${label}</span><b>–</b>`;
+    grid.appendChild(d);
+    statEls.set(key, d.querySelector('b'));
+  }
+  function setStat(key, v) { statVals.set(key, v); }
+  function flushStats() {
+    for (const [k, v] of statVals) {
+      const el = statEls.get(k);
+      if (el && el.textContent !== String(v)) el.textContent = v;
+    }
+  }
+
+  let toastTimer = 0;
+  function toast(msg, ms = 1800) {
+    const t = $('#toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+  }
+  function overlay(title, text, btnLabel, onClick) {
+    const o = $('#overlay');
+    o.innerHTML = `<div class="box"><h3></h3><p></p>${btnLabel ? '<button class="btn primary" type="button"></button>' : ''}</div>`;
+    o.querySelector('h3').textContent = title;
+    o.querySelector('p').textContent = text;
+    if (btnLabel) {
+      const b = o.querySelector('button');
+      b.textContent = btnLabel;
+      b.addEventListener('click', () => { hideOverlay(); onClick && onClick(); }, { once: true });
+    }
+    o.classList.add('show');
+  }
+  function hideOverlay() { const o = $('#overlay'); o.classList.remove('show'); }
+
+  function requireMatter() {
+    if (window.Matter && window.Matter.Engine) return true;
+    overlay('Physics engine unavailable', 'Matter.js could not be loaded from the CDN. Check your internet connection and reload the page.', 'Reload', () => location.reload());
+    document.querySelectorAll('.transport .btn').forEach((b) => (b.disabled = true));
+    return false;
+  }
+
+  /* ---------- game loop ---------- */
+  function game(g) {
+    const dt = g.dt || 1 / 60;
+    const maxSteps = g.maxSteps || 4;
+    let running = true, acc = 0, last = performance.now();
+    let frames = 0, fpsT = last, statT = 0;
+    const startBtn = $('#btnStart'), pauseBtn = $('#btnPause'), resetBtn = $('#btnReset');
+    const app = $('.app');
+    function sync() {
+      startBtn.disabled = running;
+      pauseBtn.disabled = !running;
+      app.classList.toggle('paused', !running);
+    }
+    const api = {
+      get running() { return running; },
+      start() { running = true; last = performance.now(); acc = 0; sync(); },
+      pause() { running = false; sync(); },
+      toggle() { running ? api.pause() : api.start(); },
+      reset() { acc = 0; g.reset && g.reset(); flushStats(); },
+      dt,
+    };
+    on(startBtn, 'click', api.start);
+    on(pauseBtn, 'click', api.pause);
+    on(resetBtn, 'click', api.reset);
+    on(window, 'keydown', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (g.keys && g.keys[e.code]) { g.keys[e.code](e); e.preventDefault(); return; }
+      if (e.code === 'Space') { api.toggle(); e.preventDefault(); }
+      else if (e.code === 'KeyR') { api.reset(); e.preventDefault(); }
+    });
+    function frame(now) {
+      rafId = requestAnimationFrame(frame);
+      let el = (now - last) / 1000;
+      last = now;
+      if (el > 0.1) el = 0.1;
+      if (running) {
+        acc += el;
+        let n = 0;
+        while (acc >= dt && n < maxSteps) { g.update(dt); acc -= dt; n++; }
+        if (n === maxSteps && acc > dt) acc = 0; // drop time instead of spiralling
+      }
+      g.render(running ? acc / dt : 0);
+      frames++;
+      if (now - fpsT >= 500) {
+        const fps = Math.round((frames * 1000) / (now - fpsT));
+        $('#fps').textContent = fps + ' fps';
+        frames = 0; fpsT = now;
+      }
+      if (now - statT > 120) { statT = now; if (g.stats) g.stats(); flushStats(); }
+    }
+    sync();
+    if (g.init) g.init(api);
+    rafId = requestAnimationFrame(frame);
+    window.__game = api; // exposed for automated testing
+    return api;
+  }
+
+  return { $, on, clamp, lerp, rand, pick, palette, canvas, pointer, slider, segmented, toggle, buttons, section, stat, setStat, toast, overlay, hideOverlay, requireMatter, game, cleanup };
+})();
+
+</script>
+<script>
+/* Small helpers shared by the Matter.js games (inlined into each of those pages). */
+const MK = (() => {
+  'use strict';
+  if (!window.Matter) return null;
+  const { Engine, Body, Bodies, Composite, Constraint, Query } = Matter;
+  const vel = (b) => (Body.getVelocity ? Body.getVelocity(b) : b.velocity);          // px per 1/60 s
+  const speed = (b) => { const v = vel(b); return Math.hypot(v.x, v.y); };
+  const angVel = (b) => (Body.getAngularVelocity ? Body.getAngularVelocity(b) : b.angularVelocity);
+
+  function engine(opts = {}) {
+    return Engine.create(Object.assign({ enableSleeping: false, positionIterations: 10, velocityIterations: 8, constraintIterations: 4 }, opts));
+  }
+  /* fixed-step update: `sub` equal sub-steps per 1/60 s frame */
+  function step(eng, dt, sub = 1) {
+    const ms = (dt * 1000) / sub;
+    for (let i = 0; i < sub; i++) Engine.update(eng, ms);
+  }
+  /* thick static walls just outside the visible area so fast bodies cannot tunnel out */
+  function walls(world, w, h, o = {}) {
+    const T = 400, opt = Object.assign({ isStatic: true, label: 'wall', friction: 0.3, restitution: 0.2 }, o.options || {});
+    const list = [
+      Bodies.rectangle(w / 2, h + T / 2, w + 2 * T, T, opt),           // floor
+      Bodies.rectangle(-T / 2, h / 2 - h, T, h * 4, opt),              // left
+      Bodies.rectangle(w + T / 2, h / 2 - h, T, h * 4, opt),           // right
+    ];
+    if (o.ceiling) list.push(Bodies.rectangle(w / 2, -T / 2, w + 2 * T, T, opt));
+    Composite.add(world, list);
+    return list;
+  }
+  function removeAll(world, list) { for (const b of list) Composite.remove(world, b); }
+
+  /* mouse dragging through a soft spring constraint (gives natural throwing) */
+  function dragger(eng, opt = {}) {
+    let c = null;
+    const api = {
+      get body() { return c ? c.bodyB : null; },
+      grab(p, filter) {
+        const cands = Composite.allBodies(eng.world).filter((b) => !b.isStatic && (!filter || filter(b)));
+        const hit = Query.point(cands, p)[0];
+        if (!hit) return null;
+        const body = hit.parent || hit;
+        c = Constraint.create({ pointA: { x: p.x, y: p.y }, bodyB: body, pointB: { x: p.x - body.position.x, y: p.y - body.position.y },
+          length: 0.01, stiffness: opt.stiffness || 0.2, damping: opt.damping || 0.08 });
+        Composite.add(eng.world, c);
+        return body;
+      },
+      move(p) { if (c) { c.pointA.x = p.x; c.pointA.y = p.y; } },
+      release() { if (c) { Composite.remove(eng.world, c); c = null; } },
+      draw(ctx) {
+        if (!c) return;
+        const b = c.bodyB, cos = Math.cos(b.angle - c.angleB), sin = Math.sin(b.angle - c.angleB);
+        const px = b.position.x + c.pointB.x * cos - c.pointB.y * sin, py = b.position.y + c.pointB.x * sin + c.pointB.y * cos;
+        ctx.strokeStyle = 'rgba(124,200,255,.8)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(c.pointA.x, c.pointA.y); ctx.lineTo(px, py); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = '#7cc8ff'; ctx.beginPath(); ctx.arc(c.pointA.x, c.pointA.y, 4, 0, Math.PI * 2); ctx.fill();
+      },
+    };
+    return api;
+  }
+
+  function path(ctx, body) {
+    ctx.beginPath();
+    if (body.circleRadius && body.parts.length === 1) { ctx.arc(body.position.x, body.position.y, body.circleRadius, 0, Math.PI * 2); return; }
+    const parts = body.parts.length > 1 ? body.parts.slice(1) : body.parts;
+    for (const part of parts) {
+      const v = part.vertices;
+      ctx.moveTo(v[0].x, v[0].y);
+      for (let i = 1; i < v.length; i++) ctx.lineTo(v[i].x, v[i].y);
+      ctx.closePath();
+    }
+  }
+  function drawBody(ctx, body, fill, stroke, lw = 1) {
+    path(ctx, body);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+  }
+  /* shade a #rrggbb colour (k<1 darker, k>1 lighter) */
+  function shade(hex, k) {
+    const n = parseInt(hex.slice(1, 7), 16);
+    const f = (c) => Math.max(0, Math.min(255, Math.round(k <= 1 ? c * k : c + (255 - c) * (k - 1))));
+    return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
+  }
+  return { vel, speed, angVel, engine, step, walls, removeAll, dragger, path, drawBody, shade };
+})();
+
+</script>
+<script>
+(() => {
+'use strict';
+if (!PG.requireMatter()) return;
+const { Bodies, Body, Composite, Query } = Matter;
+const cv = PG.canvas(PG.$('#c'), onResize);
+const ctx = cv.ctx;
+const MAX_DOMINOES = 80;
+let layout = 'line', height = 80, spacingK = 0.55, count = 22, friction = 0.6, gravity = 1, pushK = 1, tool = 'push';
+const engine = MK.engine({ positionIterations: 12, velocityIterations: 10 });
+const world = engine.world;
+const drag = MK.dragger(engine, { stiffness: 0.15 });
+let statics = [], dominoes = [], specs = [], pushT = null, lastFallT = null, simT = 0, ghost = null;
+const groundY = () => cv.h - 46;
+
+/* ---------- scene ---------- */
+function buildStatics() {
+  for (const b of statics) Composite.remove(world, b);
+  statics = [];
+  const opt = { isStatic: true, friction: 0.8, label: 'ground' };
+  statics.push(Bodies.rectangle(cv.w / 2, groundY() + 200, cv.w + 800, 400, opt));
+  statics.push(Bodies.rectangle(-200, cv.h / 2 - cv.h, 400, cv.h * 4, opt));
+  statics.push(Bodies.rectangle(cv.w + 200, cv.h / 2 - cv.h, 400, cv.h * 4, opt));
+  if (layout === 'stairs') {
+    const steps = 4, stepW = Math.min(260, (cv.w - 120) / (steps + 0.6)), stepH = Math.min(70, (cv.h - 200) / (steps + 1));
+    for (let i = 0; i < steps; i++) {
+      const top = groundY() - (steps - i) * stepH, x0 = 40 + i * stepW;
+      const b = Bodies.rectangle(x0 + stepW / 2, (top + groundY()) / 2, stepW, groundY() - top, { ...opt, label: 'step' });
+      b.pgStep = { x0, x1: x0 + stepW, top };
+      statics.push(b);
+    }
+  }
+  Composite.add(world, statics);
+}
+function genSpecs() {
+  specs = [];
+  const thick = (h) => Math.max(6, h * 0.17);
+  if (layout === 'line') {
+    const gap = spacingK * height, n = Math.min(count, Math.floor((cv.w - 140) / gap) + 1);
+    if (n < count) PG.toast(`Only ${n} dominoes fit at this size and spacing`);
+    for (let i = 0; i < n; i++) specs.push({ x: 80 + i * gap, base: groundY(), w: thick(height), h: height });
+  } else if (layout === 'growing') {
+    let h = Math.max(24, height * 0.35), x = 80;
+    for (let i = 0; i < count && x < cv.w - 60 && h < groundY() - 40; i++) {
+      specs.push({ x, base: groundY(), w: thick(h), h });
+      x += h * spacingK * 1.05; h *= 1.16;
+    }
+  } else if (layout === 'stairs') {
+    for (const s of statics.filter((b) => b.pgStep)) {
+      const st = s.pgStep, h = Math.min(height, 90), gap = spacingK * h;
+      for (let x = st.x0 + 22; x < st.x1 - 4; x += gap) specs.push({ x, base: st.top, w: thick(h), h });
+    }
+    const gap = spacingK * height, last = statics.filter((b) => b.pgStep).pop();
+    for (let x = (last ? last.pgStep.x1 : 80) + 30; x < cv.w - 40 && specs.length < MAX_DOMINOES; x += gap) specs.push({ x, base: groundY(), w: thick(height), h: height });
+  }
+  specs = specs.slice(0, MAX_DOMINOES);
+}
+function spawnDominoes() {
+  for (const d of dominoes) Composite.remove(world, d);
+  dominoes = specs.map(makeDomino);
+}
+function makeDomino(s) {
+  const d = Bodies.rectangle(s.x, s.base - s.h / 2, s.w, s.h, { friction, frictionStatic: friction + 0.3, restitution: 0.02, density: 0.002, frictionAir: 0.001, label: 'domino', chamfer: { radius: Math.min(2, s.w * 0.2) } });
+  d.pgSpec = s; d.pgFallen = false;
+  Composite.add(world, d);
+  return d;
+}
+function reset() {
+  drag.release();
+  spawnDominoes();
+  pushT = null; lastFallT = null; simT = 0;
+}
+function rebuild() { buildStatics(); genSpecs(); reset(); }
+function onResize() { rebuild(); }
+
+/* ---------- actions ---------- */
+function push(d, dir = 1) {
+  if (!d) return;
+  Body.setAngularVelocity(d, 0.045 * pushK * dir);
+  Body.setVelocity(d, { x: 0.8 * pushK * dir, y: 0 });
+  if (pushT === null) pushT = simT;
+}
+function pushFirst() {
+  const standing = dominoes.filter((d) => !d.pgFallen).sort((a, b) => a.position.x - b.position.x);
+  if (!standing.length) { PG.toast('Nothing left standing - press R to reset'); return; }
+  push(standing[0], 1);
+}
+function surfaceBelow(x, y) {
+  let best = null;
+  for (const s of statics) {
+    if (s.label === 'ground' && s.bounds.max.x - s.bounds.min.x < cv.w) continue; // side walls
+    const top = s.bounds.min.y;
+    if (x > s.bounds.min.x + 2 && x < s.bounds.max.x - 2 && top >= y - 4 && (!best || top < best)) best = top;
+  }
+  return best;
+}
+function placeAt(p) {
+  if (specs.length >= MAX_DOMINOES) { PG.toast(`Domino limit reached (${MAX_DOMINOES})`); return; }
+  const base = surfaceBelow(p.x, p.y);
+  if (base === null) { PG.toast('Place dominoes on the ground or a step'); return; }
+  const h = Math.min(height, base - 20), w = Math.max(6, h * 0.17);
+  if (h < 20) return;
+  if (dominoes.some((d) => Math.abs(d.position.x - p.x) < (w + d.pgSpec.w) / 2 + 1 && Math.abs(d.pgSpec.base - base) < 2 && !d.pgFallen)) { PG.toast('Too close to another domino'); return; }
+  const s = { x: p.x, base, w, h };
+  specs.push(s); dominoes.push(makeDomino(s));
+}
+function removeAt(p) {
+  const hit = Query.point(dominoes, p)[0];
+  if (!hit) return;
+  Composite.remove(world, hit);
+  dominoes = dominoes.filter((d) => d !== hit);
+  specs = specs.filter((s) => s !== hit.pgSpec);
+}
+
+/* ---------- input ---------- */
+const ptr = PG.pointer(cv.el, {
+  down(p, e) {
+    if (tool === 'build') { e.button === 2 ? removeAt(p) : placeAt(p); return; }
+    if (tool === 'drag') { if (drag.grab(p, (b) => b.label === 'domino')) cv.el.style.cursor = 'grabbing'; return; }
+    const hit = Query.point(dominoes, p)[0];
+    if (hit) push(hit, p.x < hit.position.x ? 1 : -1);
+  },
+  move(p) {
+    drag.move(p);
+    if (tool === 'build') { const base = surfaceBelow(p.x, p.y); ghost = base === null ? null : { x: p.x, base }; }
+    else ghost = null;
+    if (!drag.body) cv.el.style.cursor = tool === 'build' ? 'copy' : Query.point(dominoes, p).length ? (tool === 'drag' ? 'grab' : 'pointer') : 'default';
+  },
+  up() { drag.release(); },
+});
+
+/* ---------- UI ---------- */
+const C = PG.$('#controls');
+const toolSeg = PG.segmented(C, { label: 'Mouse tool', value: tool,
+  options: [{ value: 'push', label: 'Push' }, { value: 'build', label: 'Build' }, { value: 'drag', label: 'Drag' }],
+  onChange: (v) => { tool = v; ghost = null; } });
+PG.segmented(C, { label: 'Layout', value: layout,
+  options: [{ value: 'line', label: 'Line' }, { value: 'growing', label: 'Growing' }, { value: 'stairs', label: 'Stairs' }, { value: 'custom', label: 'Empty' }],
+  onChange: (v) => { layout = v; rebuild(); if (v === 'custom') { toolSeg.set('build', true); PG.toast('Build mode: click to place dominoes'); } } });
+PG.buttons(C, [{ label: 'Push first domino', primary: true, onClick: pushFirst }, { label: 'Replay', onClick: () => { reset(); setTimeout(pushFirst, 250); } }, { label: 'Clear all', onClick: () => { specs = []; reset(); } }]);
+const s2 = PG.section('Dominoes (regenerates layout)');
+PG.slider(s2, { label: 'Domino height', min: 40, max: 140, step: 2, value: height, unit: 'px', onInput: (v) => (height = v), onChange: () => { if (layout !== 'custom') { genSpecs(); reset(); } } });
+PG.slider(s2, { label: 'Spacing (× height)', min: 0.3, max: 0.95, step: 0.01, value: spacingK, digits: 2, onInput: (v) => (spacingK = v), onChange: () => { if (layout !== 'custom') { genSpecs(); reset(); } } });
+PG.slider(s2, { label: 'Count', min: 4, max: 60, step: 1, value: count, onInput: (v) => (count = v), onChange: () => { if (layout !== 'custom') { genSpecs(); reset(); } } });
+const s3 = PG.section('Physics');
+PG.slider(s3, { label: 'Friction', min: 0.05, max: 1.2, step: 0.01, value: friction, onInput: (v) => { friction = v; for (const d of dominoes) { d.friction = v; d.frictionStatic = v + 0.3; } } });
+PG.slider(s3, { label: 'Gravity', min: 0.2, max: 3, step: 0.05, value: gravity, unit: 'g', digits: 2, onInput: (v) => (engine.gravity.y = gravity = v) });
+PG.slider(s3, { label: 'Push strength', min: 0.3, max: 3, step: 0.1, value: pushK, unit: '×', onInput: (v) => (pushK = v) });
+['n:Dominoes', 'f:Fallen', 't:Chain time', 'v:Chain speed', 'tool:Mouse tool', 'layout:Layout'].forEach((s) => { const [k, l] = s.split(':'); PG.stat(k, l); });
+
+/* ---------- loop ---------- */
+function update(dt) {
+  MK.step(engine, dt, 3);
+  simT += dt;
+  for (const d of dominoes) {
+    if (!d.pgFallen && Math.abs(Math.sin(d.angle)) > 0.55) { d.pgFallen = true; lastFallT = simT; if (pushT === null) pushT = simT; }
+  }
+  // dominoes knocked out of the world are removed (cannot happen with walls, but stay safe)
+  dominoes = dominoes.filter((d) => { if (d.position.y > cv.h + 400) { Composite.remove(world, d); return false; } return true; });
+}
+function drawDomino(d) {
+  const s = d.pgSpec, fallen = d.pgFallen;
+  ctx.save();
+  ctx.translate(d.position.x, d.position.y); ctx.rotate(d.angle);
+  const w = s.w, h = s.h;
+  const g = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
+  g.addColorStop(0, fallen ? '#7fb6e6' : '#f2f4f8'); g.addColorStop(1, fallen ? '#4d7fb0' : '#b9c2d3');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-w / 2, -h / 2, w, h, Math.min(3, w / 3)) : ctx.rect(-w / 2, -h / 2, w, h); ctx.fill();
+  ctx.fillStyle = 'rgba(20,26,38,.35)'; ctx.fillRect(-w / 2 + 1, -0.5, w - 2, 1);
+  ctx.fillStyle = 'rgba(20,26,38,.55)';
+  const pr = Math.max(0.8, w * 0.09);
+  for (const yy of [-h / 4, h / 4]) { ctx.beginPath(); ctx.arc(0, yy, pr, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+}
+function render() {
+  ctx.clearRect(0, 0, cv.w, cv.h);
+  for (const s of statics) {
+    if (s.position.x < 0 || s.position.x > cv.w) continue;
+    MK.drawBody(ctx, s, '#151b26');
+    ctx.strokeStyle = 'rgba(124,200,255,.25)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(Math.max(0, s.bounds.min.x), s.bounds.min.y + 0.75); ctx.lineTo(Math.min(cv.w, s.bounds.max.x), s.bounds.min.y + 0.75); ctx.stroke();
+  }
+  // shadows
+  ctx.fillStyle = 'rgba(0,0,0,.35)';
+  for (const d of dominoes) { const b = d.pgSpec.base; ctx.beginPath(); ctx.ellipse(d.position.x, b + 1, d.pgSpec.w * 1.2, 2.5, 0, 0, Math.PI * 2); ctx.fill(); }
+  for (const d of dominoes) drawDomino(d);
+  if (ghost && tool === 'build') {
+    const h = Math.min(height, ghost.base - 20), w = Math.max(6, h * 0.17);
+    ctx.strokeStyle = 'rgba(124,200,255,.7)'; ctx.setLineDash([3, 3]); ctx.lineWidth = 1.2;
+    ctx.strokeRect(ghost.x - w / 2, ghost.base - h, w, h); ctx.setLineDash([]);
+  }
+  drag.draw(ctx);
+}
+function stats() {
+  const fallen = dominoes.filter((d) => d.pgFallen).length;
+  const t = pushT !== null && lastFallT !== null ? lastFallT - pushT : 0;
+  PG.setStat('n', dominoes.length);
+  PG.setStat('f', `${fallen} / ${dominoes.length}`);
+  PG.setStat('t', t.toFixed(2) + ' s');
+  PG.setStat('v', t > 0.05 ? (fallen / t).toFixed(1) + ' /s' : '–');
+  PG.setStat('tool', tool[0].toUpperCase() + tool.slice(1));
+  PG.setStat('layout', { line: 'Line', growing: 'Growing', stairs: 'Stairs', custom: 'Custom' }[layout]);
+}
+
+PG.game({
+  update, render, stats, reset,
+  init: () => rebuild(),
+  keys: {
+    KeyP: pushFirst,
+    KeyB: () => toolSeg.set(tool === 'push' ? 'build' : tool === 'build' ? 'drag' : 'push', true),
+  },
+});
+window.__sim = { engine, get dominoes() { return dominoes; }, pushFirst };
+})();
+
+</script>
+</body>
+</html>

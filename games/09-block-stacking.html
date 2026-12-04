@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Block Stacking · Physics Playground</title>
+<meta name="description" content="Drop blocks from a crane and build the tallest tower.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%237cc8ff'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#090b10;--bg2:#0d1017;--surface:#12161f;--surface2:#181d28;--line:#232a37;--line2:#2e3646;
+  --text:#e7eaf0;--muted:#939bb0;--faint:#5f687c;
+  --accent:#7cc8ff;--accent-2:#9d8cff;--accent-soft:rgba(124,200,255,.14);
+  --ok:#5ee0a0;--warn:#f5c26b;--danger:#ff7a85;
+  --radius:14px;--radius-sm:9px;
+  --font:"Inter","SF Pro Text","Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --mono:"JetBrains Mono","SF Mono","Cascadia Code",ui-monospace,Menlo,Consolas,monospace;
+  --panel-w:330px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(1200px 600px at 80% -10%,rgba(124,200,255,.06),transparent 60%),radial-gradient(900px 500px at -10% 110%,rgba(157,140,255,.05),transparent 60%),var(--bg);
+  color:var(--text);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
+a{color:inherit}
+button,input,select{font:inherit;color:inherit}
+.app{display:grid;grid-template-rows:60px 1fr;height:100vh;height:100dvh}
+.topbar{display:flex;align-items:center;gap:16px;padding:0 18px;border-bottom:1px solid var(--line);background:rgba(13,16,23,.82);backdrop-filter:blur(10px);min-width:0}
+.back{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--muted);padding:7px 12px 7px 9px;border-radius:999px;border:1px solid var(--line);transition:all .18s ease;white-space:nowrap;font-size:13px}
+.back:hover{color:var(--text);border-color:var(--line2);background:var(--surface)}
+.back svg{width:16px;height:16px}
+.title{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.title h1{font-size:16px;font-weight:600;margin:0;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);padding:3px 9px;border-radius:999px;white-space:nowrap}
+.chip.engine{color:var(--muted);background:var(--surface2)}
+.transport{display:flex;gap:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 14px;border-radius:10px;border:1px solid var(--line2);background:var(--surface);cursor:pointer;transition:background .15s,border-color .15s,opacity .15s,transform .08s;font-size:13px;font-weight:500;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--surface2);border-color:#3a4357}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.38;cursor:default}
+.btn.primary{background:linear-gradient(180deg,#8fd2ff,#62b4f2);border-color:transparent;color:#06121f}
+.btn.primary:hover:not(:disabled){background:linear-gradient(180deg,#a3dbff,#72bdf5)}
+.btn svg{width:14px;height:14px}
+.btn.sm{height:30px;padding:0 11px;font-size:12.5px}
+.btn.block{width:100%}
+.fps{font:12px var(--mono);color:var(--faint);min-width:54px;text-align:right}
+.layout{display:grid;grid-template-columns:1fr var(--panel-w);min-height:0}
+.stage{position:relative;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 0%,#111723 0%,#0a0d13 70%)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.hud{position:absolute;left:14px;top:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none;max-width:calc(100% - 28px)}
+.hud .pill{font:12px var(--mono);color:var(--muted);background:rgba(13,16,23,.72);border:1px solid var(--line);border-radius:999px;padding:4px 10px;backdrop-filter:blur(6px)}
+.hud .pill b{color:var(--text);font-weight:500}
+.paused-badge{position:absolute;right:14px;top:12px;font:600 11px var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--warn);background:rgba(245,194,107,.1);border:1px solid rgba(245,194,107,.28);padding:4px 10px;border-radius:999px;opacity:0;transform:translateY(-4px);transition:all .2s;pointer-events:none}
+.paused .paused-badge{opacity:1;transform:none}
+.toast{position:absolute;left:50%;bottom:22px;transform:translate(-50%,12px);background:rgba(20,24,33,.94);border:1px solid var(--line2);padding:9px 16px;border-radius:12px;font-size:13px;opacity:0;transition:all .25s ease;pointer-events:none;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(9,11,16,.7);backdrop-filter:blur(4px);z-index:5}
+.overlay.show{display:flex}
+.overlay .box{background:var(--surface);border:1px solid var(--line2);border-radius:18px;padding:26px 28px;max-width:380px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.overlay h3{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
+.overlay p{margin:0 0 16px;color:var(--muted)}
+.panel{border-left:1px solid var(--line);background:var(--bg2);overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 14px 15px}
+.card h2{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 12px}
+.desc{margin:0;color:var(--muted);font-size:13.5px}
+.ctl{margin-bottom:13px}
+.ctl:last-child{margin-bottom:0}
+.ctl-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;gap:8px}
+.ctl label,.ctl .lbl{font-size:13px;color:var(--text)}
+.ctl output{font:12px var(--mono);color:var(--accent)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;cursor:pointer;margin:0;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line2) var(--p))}
+input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line2) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#eaf6ff;border:3px solid var(--accent);margin-top:-6px;box-shadow:0 0 0 4px rgba(124,200,255,.12);transition:box-shadow .15s}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#eaf6ff;border:3px solid var(--accent)}
+input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(124,200,255,.18)}
+input[type=range]:focus-visible{outline:none}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(124,200,255,.35)}
+input[type=range]:disabled{opacity:.4;cursor:default}
+.seg{display:flex;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;color:var(--muted);padding:6px 6px;border-radius:7px;cursor:pointer;font-size:12.5px;transition:all .15s;white-space:nowrap}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--surface2);color:var(--text);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 1px 3px rgba(0,0,0,.3)}
+.switch{display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none}
+.switch input{position:absolute;opacity:0;pointer-events:none}
+.switch .track{width:34px;height:20px;border-radius:999px;background:var(--line2);position:relative;transition:background .18s;flex:none}
+.switch .track::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#cfd6e4;transition:transform .18s}
+.switch input:checked+.track{background:var(--accent)}
+.switch input:checked+.track::after{transform:translateX(14px);background:#06121f}
+.switch input:focus-visible+.track{box-shadow:0 0 0 3px rgba(124,200,255,.35)}
+.btn-row{display:flex;gap:6px;flex-wrap:wrap}
+.btn-row .btn{flex:1}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.stat span{display:block;font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat b{display:block;font:500 14px var(--mono);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.stat.wide{grid-column:1/-1}
+.howto{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.howto li{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:13px}
+.howto .keys{flex:none;min-width:92px;display:flex;flex-wrap:wrap;gap:4px}
+kbd{font:11px var(--mono);color:var(--text);background:var(--surface2);border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.note{font-size:12px;color:var(--faint);margin:10px 0 0}
+.sep{height:1px;background:var(--line);margin:12px 0}
+@media (max-width:960px){
+  body{overflow:auto}
+  .app{height:auto;min-height:100vh;grid-template-rows:auto auto}
+  .topbar{flex-wrap:wrap;padding:10px 14px;gap:10px;position:sticky;top:0;z-index:10}
+  .title{order:3;flex-basis:100%}
+  .transport{margin-left:auto}
+  .layout{grid-template-columns:1fr}
+  .stage{height:62vh;min-height:380px}
+  .panel{border-left:0;border-top:1px solid var(--line);overflow:visible;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:start}
+}
+@media (max-width:520px){.transport .btn span{display:none}.fps{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="back" href="../index.html" aria-label="Back to dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Dashboard</a>
+    <div class="title"><h1>Block Stacking</h1><span class="chip">Rigid Bodies</span><span class="chip engine">Matter.js</span></div>
+    <div class="transport">
+      <button class="btn primary" id="btnStart" type="button" title="Start (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg><span>Start</span></button>
+      <button class="btn" id="btnPause" type="button" title="Pause (Space)"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg><span>Pause</span></button>
+      <button class="btn" id="btnReset" type="button" title="Reset (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg><span>Reset</span></button>
+    </div>
+    <div class="fps" id="fps">– fps</div>
+  </header>
+  <main class="layout">
+    <section class="stage" id="stage">
+      <canvas id="c" tabindex="0" aria-label="Block Stacking simulation canvas"></canvas>
+      <div class="hud" id="hud"></div>
+      <div class="paused-badge">Paused</div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="overlay" id="overlay"></div>
+    </section>
+    <aside class="panel">
+      <div class="card"><h2>About</h2><p class="desc">A crane swings blocks of different shapes over a platform. Drop them to build a tower; real friction and stacking physics decide whether it stands. Miss three times or let the tower collapse and the game is over.</p></div>
+      <div class="card"><h2>Parameters</h2><div id="controls"></div></div>
+      <div class="card"><h2>Live values</h2><div class="stats" id="stats"></div></div>
+      <div class="card"><h2>Controls</h2><ul class="howto">
+          <li><span class="keys"><kbd>Click</kbd> <kbd>Enter</kbd> <kbd>↓</kbd></span><span>Drop the current block</span></li>
+          <li><span class="keys"><kbd>Q</kbd> <kbd>E</kbd></span><span>Rotate the block before dropping</span></li>
+          <li><span class="keys"><kbd>←</kbd> <kbd>→</kbd></span><span>Nudge the crane (when auto-swing is off)</span></li>
+          <li><span class="keys"><kbd>Space</kbd></span><span>Start / pause</span></li>
+          <li><span class="keys"><kbd>R</kbd></span><span>Restart the game</span></li>
+        </ul></div>
+    </aside>
+  </main>
+</div>
+<script>
+/* Physics Playground shared runtime (inlined into every game so each file runs on its own). */
+const PG = (() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const listeners = [];
+  const observers = [];
+  let rafId = 0;
+
+  function on(target, type, fn, opts) {
+    target.addEventListener(type, fn, opts);
+    listeners.push([target, type, fn, opts]);
+    return fn;
+  }
+  function cleanup() {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+    for (const [t, ty, fn, o] of listeners) t.removeEventListener(ty, fn, o);
+    listeners.length = 0;
+    for (const o of observers) o.disconnect();
+    observers.length = 0;
+  }
+  window.addEventListener('pagehide', cleanup, { once: true });
+
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const palette = ['#7cc8ff', '#9d8cff', '#5ee0c4', '#f5c26b', '#ff8fa3', '#c4b5fd', '#67e8f9', '#fda47a'];
+  const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+
+  /* ---------- canvas ---------- */
+  function canvas(el, onResize) {
+    const ctx = el.getContext('2d');
+    const state = { ctx, w: 1, h: 1, dpr: 1, el };
+    let pending = false;
+    let ready = false;
+    function resize() {
+      pending = false;
+      const r = el.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.floor(r.width));
+      const h = Math.max(1, Math.floor(r.height));
+      if (w === state.w && h === state.h && dpr === state.dpr && el.width === Math.floor(w * dpr)) return;
+      state.w = w; state.h = h; state.dpr = dpr;
+      el.width = Math.floor(w * dpr);
+      el.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (onResize && ready) onResize(w, h);
+    }
+    const ro = new ResizeObserver(() => {
+      if (!pending) { pending = true; requestAnimationFrame(resize); }
+    });
+    ro.observe(el.parentElement);
+    observers.push(ro);
+    on(window, 'resize', () => { if (!pending) { pending = true; requestAnimationFrame(resize); } });
+    state.w = 0; // force first resize (game state is not initialised yet, so no callback)
+    resize();
+    ready = true;
+    state.resize = resize;
+    return state;
+  }
+
+  /* ---------- pointer ---------- */
+  function pointer(el, h) {
+    const p = { x: 0, y: 0, down: false, button: 0, vx: 0, vy: 0, inside: false, shift: false };
+    let lastT = 0;
+    function pos(e) {
+      const r = el.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+    on(el, 'pointerdown', (e) => {
+      const q = pos(e);
+      p.x = q.x; p.y = q.y; p.vx = p.vy = 0; p.down = true; p.button = e.button; p.shift = e.shiftKey;
+      lastT = performance.now();
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      el.focus({ preventScroll: true });
+      if (h.down) h.down(p, e);
+      e.preventDefault();
+    });
+    on(el, 'pointermove', (e) => {
+      const q = pos(e);
+      const now = performance.now();
+      const dt = Math.max(1, now - lastT) / 1000;
+      const nvx = (q.x - p.x) / dt, nvy = (q.y - p.y) / dt;
+      p.vx = lerp(p.vx, nvx, 0.5); p.vy = lerp(p.vy, nvy, 0.5);
+      lastT = now;
+      p.x = q.x; p.y = q.y; p.inside = true; p.shift = e.shiftKey;
+      if (h.move) h.move(p, e);
+    });
+    const up = (e) => {
+      if (!p.down) return;
+      p.down = false;
+      try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (h.up) h.up(p, e);
+    };
+    on(el, 'pointerup', up);
+    on(el, 'pointercancel', up);
+    on(el, 'pointerleave', () => { p.inside = false; });
+    on(el, 'contextmenu', (e) => e.preventDefault());
+    if (h.wheel) on(el, 'wheel', (e) => { e.preventDefault(); const q = pos(e); h.wheel(e.deltaY, q, e); }, { passive: false });
+    return p;
+  }
+
+  /* ---------- UI builders ---------- */
+  let uid = 0;
+  function fmtNum(v, digits) { return Number(v).toFixed(digits); }
+  function setFill(input) {
+    const p = ((input.value - input.min) / (input.max - input.min)) * 100;
+    input.style.setProperty('--p', p + '%');
+  }
+  function slider(parent, o) {
+    const id = 'ctl' + ++uid;
+    const digits = o.digits != null ? o.digits : (String(o.step).split('.')[1] || '').length;
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<div class="ctl-row"><label for="${id}">${o.label}</label><output for="${id}"></output></div>
+      <input type="range" id="${id}" min="${o.min}" max="${o.max}" step="${o.step}" value="${o.value}">`;
+    parent.appendChild(wrap);
+    const input = wrap.querySelector('input');
+    const out = wrap.querySelector('output');
+    const fmt = o.format || ((v) => fmtNum(v, digits) + (o.unit ? ' ' + o.unit : ''));
+    const api = {
+      el: wrap, input,
+      get value() { return parseFloat(input.value); },
+      set(v, fire) { input.value = v; setFill(input); out.textContent = fmt(parseFloat(input.value)); if (fire && o.onInput) o.onInput(api.value); },
+      disable(d) { input.disabled = !!d; },
+    };
+    on(input, 'input', () => { setFill(input); out.textContent = fmt(api.value); if (o.onInput) o.onInput(api.value); });
+    if (o.onChange) on(input, 'change', () => o.onChange(api.value));
+    api.set(o.value);
+    return api;
+  }
+  function segmented(parent, o) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = (o.label ? `<div class="ctl-row"><span class="lbl">${o.label}</span></div>` : '') + '<div class="seg" role="radiogroup"></div>';
+    const seg = wrap.querySelector('.seg');
+    if (o.label) seg.setAttribute('aria-label', o.label);
+    let value = o.value;
+    const btns = o.options.map((opt) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = opt.label;
+      b.setAttribute('role', 'radio');
+      b.dataset.value = opt.value;
+      on(b, 'click', () => { api.set(opt.value, true); });
+      seg.appendChild(b);
+      return b;
+    });
+    const api = {
+      el: wrap,
+      get value() { return value; },
+      set(v, fire) {
+        value = v;
+        btns.forEach((b) => { const onb = b.dataset.value === String(v); b.classList.toggle('on', onb); b.setAttribute('aria-checked', onb); });
+        if (fire && o.onChange) o.onChange(v);
+      },
+    };
+    api.set(value);
+    parent.appendChild(wrap);
+    return api;
+  }
+  function toggle(parent, o) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    wrap.innerHTML = `<label class="switch"><span>${o.label}</span><input type="checkbox"${o.value ? ' checked' : ''}><span class="track"></span></label>`;
+    const input = wrap.querySelector('input');
+    on(input, 'change', () => o.onChange && o.onChange(input.checked));
+    parent.appendChild(wrap);
+    return { el: wrap, get value() { return input.checked; }, set(v) { input.checked = !!v; } };
+  }
+  function buttons(parent, list) {
+    const row = document.createElement('div');
+    row.className = 'ctl btn-row';
+    const out = list.map((b) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'btn sm' + (b.primary ? ' primary' : '');
+      el.textContent = b.label;
+      if (b.title) el.title = b.title;
+      on(el, 'click', b.onClick);
+      row.appendChild(el);
+      return el;
+    });
+    parent.appendChild(row);
+    return out;
+  }
+  function section(title, parent = $('#controls')) {
+    const h = document.createElement('div');
+    if (title) {
+      h.innerHTML = `<div class="sep"></div><h2 style="font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 10px">${title}</h2>`;
+      if (!parent.children.length) h.firstChild.remove();
+    }
+    parent.appendChild(h);
+    return h;
+  }
+
+  /* ---------- stats ---------- */
+  const statEls = new Map();
+  const statVals = new Map();
+  function stat(key, label, wide) {
+    const grid = $('#stats');
+    const d = document.createElement('div');
+    d.className = 'stat' + (wide ? ' wide' : '');
+    d.innerHTML = `<span>${label}</span><b>–</b>`;
+    grid.appendChild(d);
+    statEls.set(key, d.querySelector('b'));
+  }
+  function setStat(key, v) { statVals.set(key, v); }
+  function flushStats() {
+    for (const [k, v] of statVals) {
+      const el = statEls.get(k);
+      if (el && el.textContent !== String(v)) el.textContent = v;
+    }
+  }
+
+  let toastTimer = 0;
+  function toast(msg, ms = 1800) {
+    const t = $('#toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+  }
+  function overlay(title, text, btnLabel, onClick) {
+    const o = $('#overlay');
+    o.innerHTML = `<div class="box"><h3></h3><p></p>${btnLabel ? '<button class="btn primary" type="button"></button>' : ''}</div>`;
+    o.querySelector('h3').textContent = title;
+    o.querySelector('p').textContent = text;
+    if (btnLabel) {
+      const b = o.querySelector('button');
+      b.textContent = btnLabel;
+      b.addEventListener('click', () => { hideOverlay(); onClick && onClick(); }, { once: true });
+    }
+    o.classList.add('show');
+  }
+  function hideOverlay() { const o = $('#overlay'); o.classList.remove('show'); }
+
+  function requireMatter() {
+    if (window.Matter && window.Matter.Engine) return true;
+    overlay('Physics engine unavailable', 'Matter.js could not be loaded from the CDN. Check your internet connection and reload the page.', 'Reload', () => location.reload());
+    document.querySelectorAll('.transport .btn').forEach((b) => (b.disabled = true));
+    return false;
+  }
+
+  /* ---------- game loop ---------- */
+  function game(g) {
+    const dt = g.dt || 1 / 60;
+    const maxSteps = g.maxSteps || 4;
+    let running = true, acc = 0, last = performance.now();
+    let frames = 0, fpsT = last, statT = 0;
+    const startBtn = $('#btnStart'), pauseBtn = $('#btnPause'), resetBtn = $('#btnReset');
+    const app = $('.app');
+    function sync() {
+      startBtn.disabled = running;
+      pauseBtn.disabled = !running;
+      app.classList.toggle('paused', !running);
+    }
+    const api = {
+      get running() { return running; },
+      start() { running = true; last = performance.now(); acc = 0; sync(); },
+      pause() { running = false; sync(); },
+      toggle() { running ? api.pause() : api.start(); },
+      reset() { acc = 0; g.reset && g.reset(); flushStats(); },
+      dt,
+    };
+    on(startBtn, 'click', api.start);
+    on(pauseBtn, 'click', api.pause);
+    on(resetBtn, 'click', api.reset);
+    on(window, 'keydown', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (g.keys && g.keys[e.code]) { g.keys[e.code](e); e.preventDefault(); return; }
+      if (e.code === 'Space') { api.toggle(); e.preventDefault(); }
+      else if (e.code === 'KeyR') { api.reset(); e.preventDefault(); }
+    });
+    function frame(now) {
+      rafId = requestAnimationFrame(frame);
+      let el = (now - last) / 1000;
+      last = now;
+      if (el > 0.1) el = 0.1;
+      if (running) {
+        acc += el;
+        let n = 0;
+        while (acc >= dt && n < maxSteps) { g.update(dt); acc -= dt; n++; }
+        if (n === maxSteps && acc > dt) acc = 0; // drop time instead of spiralling
+      }
+      g.render(running ? acc / dt : 0);
+      frames++;
+      if (now - fpsT >= 500) {
+        const fps = Math.round((frames * 1000) / (now - fpsT));
+        $('#fps').textContent = fps + ' fps';
+        frames = 0; fpsT = now;
+      }
+      if (now - statT > 120) { statT = now; if (g.stats) g.stats(); flushStats(); }
+    }
+    sync();
+    if (g.init) g.init(api);
+    rafId = requestAnimationFrame(frame);
+    window.__game = api; // exposed for automated testing
+    return api;
+  }
+
+  return { $, on, clamp, lerp, rand, pick, palette, canvas, pointer, slider, segmented, toggle, buttons, section, stat, setStat, toast, overlay, hideOverlay, requireMatter, game, cleanup };
+})();
+
+</script>
+<script>
+/* Small helpers shared by the Matter.js games (inlined into each of those pages). */
+const MK = (() => {
+  'use strict';
+  if (!window.Matter) return null;
+  const { Engine, Body, Bodies, Composite, Constraint, Query } = Matter;
+  const vel = (b) => (Body.getVelocity ? Body.getVelocity(b) : b.velocity);          // px per 1/60 s
+  const speed = (b) => { const v = vel(b); return Math.hypot(v.x, v.y); };
+  const angVel = (b) => (Body.getAngularVelocity ? Body.getAngularVelocity(b) : b.angularVelocity);
+
+  function engine(opts = {}) {
+    return Engine.create(Object.assign({ enableSleeping: false, positionIterations: 10, velocityIterations: 8, constraintIterations: 4 }, opts));
+  }
+  /* fixed-step update: `sub` equal sub-steps per 1/60 s frame */
+  function step(eng, dt, sub = 1) {
+    const ms = (dt * 1000) / sub;
+    for (let i = 0; i < sub; i++) Engine.update(eng, ms);
+  }
+  /* thick static walls just outside the visible area so fast bodies cannot tunnel out */
+  function walls(world, w, h, o = {}) {
+    const T = 400, opt = Object.assign({ isStatic: true, label: 'wall', friction: 0.3, restitution: 0.2 }, o.options || {});
+    const list = [
+      Bodies.rectangle(w / 2, h + T / 2, w + 2 * T, T, opt),           // floor
+      Bodies.rectangle(-T / 2, h / 2 - h, T, h * 4, opt),              // left
+      Bodies.rectangle(w + T / 2, h / 2 - h, T, h * 4, opt),           // right
+    ];
+    if (o.ceiling) list.push(Bodies.rectangle(w / 2, -T / 2, w + 2 * T, T, opt));
+    Composite.add(world, list);
+    return list;
+  }
+  function removeAll(world, list) { for (const b of list) Composite.remove(world, b); }
+
+  /* mouse dragging through a soft spring constraint (gives natural throwing) */
+  function dragger(eng, opt = {}) {
+    let c = null;
+    const api = {
+      get body() { return c ? c.bodyB : null; },
+      grab(p, filter) {
+        const cands = Composite.allBodies(eng.world).filter((b) => !b.isStatic && (!filter || filter(b)));
+        const hit = Query.point(cands, p)[0];
+        if (!hit) return null;
+        const body = hit.parent || hit;
+        c = Constraint.create({ pointA: { x: p.x, y: p.y }, bodyB: body, pointB: { x: p.x - body.position.x, y: p.y - body.position.y },
+          length: 0.01, stiffness: opt.stiffness || 0.2, damping: opt.damping || 0.08 });
+        Composite.add(eng.world, c);
+        return body;
+      },
+      move(p) { if (c) { c.pointA.x = p.x; c.pointA.y = p.y; } },
+      release() { if (c) { Composite.remove(eng.world, c); c = null; } },
+      draw(ctx) {
+        if (!c) return;
+        const b = c.bodyB, cos = Math.cos(b.angle - c.angleB), sin = Math.sin(b.angle - c.angleB);
+        const px = b.position.x + c.pointB.x * cos - c.pointB.y * sin, py = b.position.y + c.pointB.x * sin + c.pointB.y * cos;
+        ctx.strokeStyle = 'rgba(124,200,255,.8)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(c.pointA.x, c.pointA.y); ctx.lineTo(px, py); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = '#7cc8ff'; ctx.beginPath(); ctx.arc(c.pointA.x, c.pointA.y, 4, 0, Math.PI * 2); ctx.fill();
+      },
+    };
+    return api;
+  }
+
+  function path(ctx, body) {
+    ctx.beginPath();
+    if (body.circleRadius && body.parts.length === 1) { ctx.arc(body.position.x, body.position.y, body.circleRadius, 0, Math.PI * 2); return; }
+    const parts = body.parts.length > 1 ? body.parts.slice(1) : body.parts;
+    for (const part of parts) {
+      const v = part.vertices;
+      ctx.moveTo(v[0].x, v[0].y);
+      for (let i = 1; i < v.length; i++) ctx.lineTo(v[i].x, v[i].y);
+      ctx.closePath();
+    }
+  }
+  function drawBody(ctx, body, fill, stroke, lw = 1) {
+    path(ctx, body);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+  }
+  /* shade a #rrggbb colour (k<1 darker, k>1 lighter) */
+  function shade(hex, k) {
+    const n = parseInt(hex.slice(1, 7), 16);
+    const f = (c) => Math.max(0, Math.min(255, Math.round(k <= 1 ? c * k : c + (255 - c) * (k - 1))));
+    return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
+  }
+  return { vel, speed, angVel, engine, step, walls, removeAll, dragger, path, drawBody, shade };
+})();
+
+</script>
+<script>
+(() => {
+'use strict';
+if (!PG.requireMatter()) return;
+const { Bodies, Body, Composite } = Matter;
+const cv = PG.canvas(PG.$('#c'), onResize);
+const ctx = cv.ctx;
+const PX_PER_M = 50, LIVES = 3;
+let gravity = 1, friction = 0.7, craneSpeed = 1, autoSwing = true, shapeSet = 'mixed', bounce = 0.05;
+const engine = MK.engine({ positionIterations: 14, velocityIterations: 10, enableSleeping: false });
+const world = engine.world;
+let platform = null, platTop = 0, platW = 300, blocks = [], pending = null, crane = { x: 0, t: 0 };
+let camY = 0, lives = LIVES, placed = 0, height = 0, bestRun = 0, over = false, cooldown = 0, lostFx = [];
+let best = 0;
+try { best = parseFloat(localStorage.getItem('pg-stack-best')) || 0; } catch (_) { best = 0; }
+
+const SHAPES = {
+  block: () => Bodies.rectangle(0, 0, 104, 34, opts()),
+  square: () => Bodies.rectangle(0, 0, 54, 54, opts()),
+  plank: () => Bodies.rectangle(0, 0, 168, 20, opts()),
+  tall: () => Bodies.rectangle(0, 0, 30, 82, opts()),
+  trapezoid: () => Bodies.trapezoid(0, 0, 112, 40, 0.45, opts()),
+  triangle: () => Bodies.polygon(0, 0, 3, 38, opts()),
+  hexagon: () => Bodies.polygon(0, 0, 6, 30, opts()),
+  disc: () => Bodies.circle(0, 0, 25, opts()),
+};
+const SETS = { mixed: ['block', 'block', 'square', 'plank', 'tall', 'trapezoid', 'triangle', 'hexagon', 'disc'], boxes: ['block', 'square', 'plank', 'tall'] };
+function opts() { return { friction, frictionStatic: friction + 0.25, restitution: bounce, density: 0.002, frictionAir: 0.004, label: 'block' }; }
+
+/* ---------- world ---------- */
+function buildPlatform() {
+  if (platform) Composite.remove(world, platform);
+  platW = PG.clamp(cv.w * 0.3, 220, 380);
+  platTop = cv.h - 70;
+  platform = Bodies.rectangle(cv.w / 2, platTop + 30, platW, 60, { isStatic: true, friction: 0.9, label: 'platform' });
+  Composite.add(world, platform);
+}
+function newPending() {
+  const list = SETS[shapeSet];
+  const kind = list[(Math.random() * list.length) | 0];
+  const b = SHAPES[kind]();
+  b.pgKind = kind; b.pgColor = PG.pick(PG.palette); b.pgState = 'hanging'; b.pgCalm = 0; b.pgAge = 0; b.pgWasSettled = false;
+  if (kind === 'triangle') Body.setAngle(b, -Math.PI / 2);
+  pending = b;
+}
+function craneY() { return camY + 64; }
+function swingAmp() { return Math.min(cv.w * 0.38, 330); }
+function updateCrane(dt) {
+  if (over) return;
+  const speedUp = 1 + Math.min(1.5, placed * 0.04);
+  if (autoSwing) { crane.t += dt * craneSpeed * speedUp; crane.x = cv.w / 2 + Math.sin(crane.t * 1.3) * swingAmp(); }
+
+  if (pending) { Body.setPosition(pending, { x: crane.x, y: craneY() + 60 }); }
+}
+function drop() {
+  if (over || !pending || cooldown > 0) return;
+  const b = pending; pending = null;
+  const vx = autoSwing ? Math.cos(crane.t * 1.3) * swingAmp() * 1.3 * craneSpeed * (1 + Math.min(1.5, placed * 0.04)) / 60 : 0;
+  Body.setPosition(b, { x: crane.x, y: craneY() + 60 });
+  Body.setVelocity(b, { x: vx * 0.6, y: 0 });
+  Body.setAngularVelocity(b, 0);
+  b.pgState = 'falling';
+  Composite.add(world, b);
+  blocks.push(b);
+  cooldown = 0.6;
+}
+function rotatePending(dir) { if (pending) Body.setAngle(pending, pending.angle + dir * Math.PI / 12); }
+
+/* ---------- rules ---------- */
+function updateBlocks(dt) {
+  let top = platTop;
+  for (const b of blocks) {
+    if (b.pgState === 'lost') continue;
+    b.pgAge += dt;
+    const calm = MK.speed(b) < 0.22 && Math.abs(MK.angVel(b)) < 0.012;
+    b.pgCalm = calm ? b.pgCalm + 1 : 0;
+    if (b.pgState === 'falling' && b.pgCalm > 25 && b.position.y < platTop + 10) { b.pgState = 'settled'; b.pgWasSettled = true; placed++; }
+    if (b.position.y > platTop + 260) {
+      // far below the platform surface: the block left the tower
+      b.pgState === 'falling' && !b.pgWasSettled ? miss(b) : collapse(b);
+      continue;
+    }
+    if (b.pgState === 'settled') top = Math.min(top, b.bounds.min.y);
+  }
+  height = platTop - top;
+  bestRun = Math.max(bestRun, height);
+  if (!over && bestRun > 160 && height < bestRun * 0.55) collapse(null);
+  blocks = blocks.filter((b) => b.pgState !== 'lost');
+  // allow next block once the last one settles (or after a timeout)
+  const last = blocks[blocks.length - 1];
+  if (!pending && !over && cooldown <= 0 && (!last || last.pgState !== 'falling' || last.pgAge > 3)) newPending();
+}
+function lose(b) { b.pgState = 'lost'; Composite.remove(world, b); lostFx.push({ x: PG.clamp(b.position.x, 20, cv.w - 20), t: 0 }); }
+function miss(b) {
+  lose(b); lives--;
+  if (lives <= 0) gameOver('Out of blocks', `Three blocks missed the tower. Final height ${(bestRun / PX_PER_M).toFixed(2)} m.`);
+  else PG.toast(`Missed! ${lives} ${lives === 1 ? 'life' : 'lives'} left`);
+}
+function collapse(b) {
+  if (b) lose(b);
+  gameOver('Tower collapsed!', `Your tower reached ${(bestRun / PX_PER_M).toFixed(2)} m with ${placed} blocks placed.`);
+}
+function gameOver(title, text) {
+  if (over) return;
+  over = true; pending = null;
+  if (bestRun > best) { best = bestRun; try { localStorage.setItem('pg-stack-best', String(best)); } catch (_) {} text += ' New best!'; }
+  PG.overlay(title, text, 'Play again', reset);
+}
+
+/* ---------- input ---------- */
+const ptr = PG.pointer(cv.el, { down(p, e) { if (e.button === 0) drop(); } });
+cv.el.style.cursor = 'pointer';
+
+/* ---------- UI ---------- */
+const C = PG.$('#controls');
+PG.buttons(C, [{ label: 'Drop block', primary: true, onClick: drop }, { label: 'Rotate ⟲', onClick: () => rotatePending(-1) }, { label: 'Rotate ⟳', onClick: () => rotatePending(1) }]);
+PG.segmented(C, { label: 'Block shapes', value: shapeSet, options: [{ value: 'mixed', label: 'Mixed shapes' }, { value: 'boxes', label: 'Boxes only' }], onChange: (v) => { shapeSet = v; if (pending) newPending(); } });
+PG.toggle(C, { label: 'Auto-swinging crane', value: autoSwing, onChange: (v) => (autoSwing = v) });
+PG.slider(C, { label: 'Crane speed', min: 0.3, max: 2.5, step: 0.05, value: craneSpeed, unit: '×', digits: 2, onInput: (v) => (craneSpeed = v) });
+const s2 = PG.section('Physics');
+PG.slider(s2, { label: 'Gravity', min: 0.3, max: 2, step: 0.05, value: gravity, unit: 'g', digits: 2, onInput: (v) => (engine.gravity.y = gravity = v) });
+PG.slider(s2, { label: 'Block friction', min: 0.1, max: 1.2, step: 0.05, value: friction, digits: 2, onInput: (v) => { friction = v; for (const b of blocks) { b.friction = v; b.frictionStatic = v + 0.25; } } });
+PG.slider(s2, { label: 'Block bounciness', min: 0, max: 0.6, step: 0.01, value: bounce, onInput: (v) => { bounce = v; for (const b of blocks) b.restitution = v; } });
+['h:Tower height', 'best:Best height', 'n:Blocks stacked', 'lives:Lives', 'score:Score', 'next:Current block'].forEach((s) => { const [k, l] = s.split(':'); PG.stat(k, l); });
+
+/* ---------- loop ---------- */
+function update(dt) {
+  cooldown = Math.max(0, cooldown - dt);
+  updateCrane(dt);
+  MK.step(engine, dt, 2);
+  updateBlocks(dt);
+  const target = Math.min(0, platTop - height - cv.h * 0.55);
+  camY = PG.lerp(camY, target, 0.05);
+  for (const f of lostFx) f.t += dt;
+  lostFx = lostFx.filter((f) => f.t < 0.8);
+}
+function drawBlock(b, alpha = 1) {
+  ctx.globalAlpha = alpha;
+  MK.drawBody(ctx, b, b.pgColor);
+  ctx.save(); MK.path(ctx, b); ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,.18)';
+  ctx.fillRect(b.bounds.min.x, b.bounds.min.y, b.bounds.max.x - b.bounds.min.x, 6);
+  ctx.restore();
+  MK.drawBody(ctx, b, null, b.pgState === 'settled' ? 'rgba(0,0,0,.35)' : 'rgba(255,255,255,.55)', 1.2);
+  ctx.globalAlpha = 1;
+}
+function render() {
+  const sky = ctx.createLinearGradient(0, 0, 0, cv.h);
+  const k = PG.clamp(-camY / 2000, 0, 1);
+  sky.addColorStop(0, `rgb(${10 - k * 4},${14 - k * 6},${24 - k * 8})`); sky.addColorStop(1, '#0d1220');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, cv.w, cv.h);
+  ctx.save(); ctx.translate(0, -camY);
+  // height grid every metre
+  ctx.font = '11px ui-monospace,monospace'; ctx.textAlign = 'right';
+  for (let m = 1; m < 60; m++) {
+    const y = platTop - m * PX_PER_M;
+    if (y < camY - 20 || y > camY + cv.h + 20) continue;
+    ctx.strokeStyle = 'rgba(255,255,255,.04)'; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cv.w, y); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillText(m + ' m', cv.w - 10, y - 4);
+  }
+  if (best > 0) {
+    const y = platTop - best;
+    ctx.strokeStyle = 'rgba(245,194,107,.5)'; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cv.w, y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(245,194,107,.8)'; ctx.textAlign = 'left'; ctx.fillText('best ' + (best / PX_PER_M).toFixed(2) + ' m', 10, y - 5);
+  }
+  // platform & pillar
+  ctx.fillStyle = '#121824'; ctx.fillRect(cv.w / 2 - platW * 0.32, platTop + 60, platW * 0.64, 400);
+  MK.drawBody(ctx, platform, '#1d2533', 'rgba(124,200,255,.35)', 1.5);
+  ctx.save(); MK.path(ctx, platform); ctx.clip();
+  ctx.strokeStyle = 'rgba(245,194,107,.25)'; ctx.lineWidth = 6;
+  for (let x = platform.bounds.min.x - 60; x < platform.bounds.max.x; x += 24) { ctx.beginPath(); ctx.moveTo(x, platTop + 60); ctx.lineTo(x + 60, platTop); ctx.stroke(); }
+  ctx.restore();
+  for (const b of blocks) drawBlock(b);
+  if (height > 2) {
+    const y = platTop - height;
+    ctx.strokeStyle = 'rgba(124,200,255,.55)'; ctx.beginPath(); ctx.moveTo(cv.w / 2 - platW / 2 - 40, y); ctx.lineTo(cv.w / 2 + platW / 2 + 40, y); ctx.stroke();
+    ctx.fillStyle = '#7cc8ff'; ctx.textAlign = 'left'; ctx.fillText((height / PX_PER_M).toFixed(2) + ' m', cv.w / 2 + platW / 2 + 46, y + 4);
+  }
+  // crane
+  const cy = craneY();
+  ctx.strokeStyle = '#3a4357'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(30, cy - 24); ctx.lineTo(cv.w - 30, cy - 24); ctx.stroke();
+  ctx.fillStyle = '#5b6578'; ctx.fillRect(crane.x - 18, cy - 32, 36, 16);
+  if (pending) {
+    ctx.strokeStyle = 'rgba(207,214,228,.6)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(crane.x, cy - 16); ctx.lineTo(crane.x, pending.bounds.min.y); ctx.stroke();
+    drawBlock(pending, cooldown > 0 ? 0.5 : 0.95);
+    ctx.strokeStyle = 'rgba(124,200,255,.12)'; ctx.setLineDash([2, 6]); ctx.beginPath(); ctx.moveTo(crane.x, pending.bounds.max.y + 4); ctx.lineTo(crane.x, platTop + 400); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.restore();
+  for (const f of lostFx) {
+    ctx.fillStyle = `rgba(255,122,133,${1 - f.t / 0.8})`; ctx.font = '600 13px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'center';
+    ctx.fillText('lost!', f.x, cv.h - 20 - f.t * 30);
+  }
+  ctx.textAlign = 'start';
+}
+function stats() {
+  PG.setStat('h', (height / PX_PER_M).toFixed(2) + ' m');
+  PG.setStat('best', (Math.max(best, bestRun) / PX_PER_M).toFixed(2) + ' m');
+  PG.setStat('n', placed);
+  PG.setStat('lives', '♥'.repeat(Math.max(0, lives)) + '♡'.repeat(LIVES - Math.max(0, lives)));
+  PG.setStat('score', Math.round(placed * 10 + (bestRun / PX_PER_M) * 100));
+  PG.setStat('next', pending ? pending.pgKind : over ? 'game over' : 'waiting…');
+}
+function reset() {
+  PG.hideOverlay();
+  for (const b of blocks) Composite.remove(world, b);
+  blocks = []; pending = null; lives = LIVES; placed = 0; height = 0; bestRun = 0; over = false; camY = 0; cooldown = 0.3; lostFx = [];
+  crane.t = 0; crane.x = cv.w / 2;
+}
+function onResize() {
+  const oldTop = platTop, oldCx = platform ? platform.position.x : cv.w / 2;
+  buildPlatform();
+  const dx = cv.w / 2 - oldCx, dy = platTop - oldTop;
+  for (const b of blocks) Body.setPosition(b, { x: b.position.x + dx, y: b.position.y + dy });
+}
+
+PG.game({
+  update, render, stats, reset,
+  init: () => { engine.gravity.y = gravity; buildPlatform(); reset(); },
+  keys: {
+    Enter: drop, ArrowDown: drop, NumpadEnter: drop,
+    KeyQ: () => rotatePending(-1), KeyE: () => rotatePending(1),
+    ArrowLeft: () => { if (!autoSwing) crane.x = PG.clamp(crane.x - 24, 60, cv.w - 60); },
+    ArrowRight: () => { if (!autoSwing) crane.x = PG.clamp(crane.x + 24, 60, cv.w - 60); },
+  },
+});
+window.__sim = { engine, get blocks() { return blocks; }, drop, get over() { return over; }, get height() { return height; } };
+
+})();
+
+</script>
+</body>
+</html>
